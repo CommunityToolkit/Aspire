@@ -75,7 +75,7 @@ public class AddFlagdTests
 
         Assert.Equal("ghcr.io", containerAnnotation.Registry);
         Assert.Equal("open-feature/flagd", containerAnnotation.Image);
-        Assert.Equal("v0.17.0", containerAnnotation.Tag);
+        Assert.Equal(FlagdContainerImageTags.Tag, containerAnnotation.Tag);
     }
 
     [Fact]

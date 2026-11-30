@@ -42,7 +42,7 @@ public class ZitadelHostingExtensionsTests
         var image = Assert.Single(zitadel.Resource.Annotations.OfType<ContainerImageAnnotation>());
         Assert.Equal("ghcr.io", image.Registry);
         Assert.Equal("zitadel/zitadel", image.Image);
-        Assert.Equal("v4.16.2", image.Tag);
+        Assert.Equal(ZitadelContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]

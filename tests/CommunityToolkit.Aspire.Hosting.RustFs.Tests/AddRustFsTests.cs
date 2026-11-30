@@ -25,7 +25,7 @@ public class AddRustFsTests
         var image = Assert.Single(resource.Annotations.OfType<ContainerImageAnnotation>());
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("rustfs/rustfs", image.Image);
-        Assert.Equal("1.0.0", image.Tag);
+        Assert.Equal(RustFsContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]

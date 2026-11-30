@@ -7,4 +7,7 @@
   </ItemGroup>
 
 
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Solr\SolrContainerImageTags.cs" />
+  </ItemGroup>
 </Project>
