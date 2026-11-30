@@ -209,6 +209,25 @@ public class ResourceCreationTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void CollectorUsesDefaultImageAndTag()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        builder.AddOpenTelemetryCollector("collector");
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var collectorResource = Assert.Single(appModel.Resources.OfType<OpenTelemetryCollectorResource>());
+
+        Assert.True(collectorResource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
+        Assert.Equal(OpenTelemetryCollectorContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(OpenTelemetryCollectorContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(OpenTelemetryCollectorContainerImageTags.Registry, imageAnnotations.Registry);
+    }
+
+    [Fact]
     public void CollectorUsesCustomImageAndTag()
     {
         var builder = DistributedApplication.CreateBuilder();

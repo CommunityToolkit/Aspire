@@ -12,17 +12,17 @@ public class OpenTelemetryCollectorSettings
     /// <summary>
     /// Gets or sets the tag to use for the collector image.
     /// </summary>
-    public string CollectorTag { get; set; } = "latest";
+    public string CollectorTag { get; set; } = OpenTelemetryCollectorContainerImageTags.Tag;
 
     /// <summary>
     /// Gets or sets the container registry for the image.
     /// </summary>
-    public string Registry { get; set; } = "ghcr.io";
+    public string Registry { get; set; } = OpenTelemetryCollectorContainerImageTags.Registry;
 
     /// <summary>
     /// Gets or sets the collector image path.
     /// </summary>
-    public string Image { get; set; } = "open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib";
+    public string Image { get; set; } = OpenTelemetryCollectorContainerImageTags.Image;
 
     /// <summary>
     /// Gets the full collector image reference.
