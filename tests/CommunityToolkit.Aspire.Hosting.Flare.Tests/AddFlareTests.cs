@@ -43,19 +43,23 @@ public class AddFlareTests
         using var app = builder.Build();
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
 
-        AssertImage(appModel.Resources.OfType<FlareResource>().Single(), FlareContainerImageTags.IngestImage);
-        AssertImage(appModel.Resources.OfType<FlareApiResource>().Single(), FlareContainerImageTags.ApiImage);
-        AssertImage(appModel.Resources.OfType<FlareAlertWorkerResource>().Single(), FlareContainerImageTags.AlertWorkerImage);
-        AssertImage(appModel.Resources.OfType<FlareDashboardResource>().Single(), FlareContainerImageTags.DashboardImage);
+        AssertImage(appModel.Resources.OfType<FlareResource>().Single(), FlareIngestContainerImageTags.Registry, FlareIngestContainerImageTags.Image, FlareIngestContainerImageTags.Tag);
+        AssertImage(appModel.Resources.OfType<FlareApiResource>().Single(), FlareApiContainerImageTags.Registry, FlareApiContainerImageTags.Image, FlareApiContainerImageTags.Tag);
+        AssertImage(appModel.Resources.OfType<FlareAlertWorkerResource>().Single(), FlareAlertWorkerContainerImageTags.Registry, FlareAlertWorkerContainerImageTags.Image, FlareAlertWorkerContainerImageTags.Tag);
+        AssertImage(appModel.Resources.OfType<FlareDashboardResource>().Single(), FlareDashboardContainerImageTags.Registry, FlareDashboardContainerImageTags.Image, FlareDashboardContainerImageTags.Tag);
 
-        Assert.NotEqual("latest", FlareContainerImageTags.Tag);
+        // The four images are released in lockstep and must share a tag.
+        Assert.Equal(FlareIngestContainerImageTags.Tag, FlareApiContainerImageTags.Tag);
+        Assert.Equal(FlareIngestContainerImageTags.Tag, FlareAlertWorkerContainerImageTags.Tag);
+        Assert.Equal(FlareIngestContainerImageTags.Tag, FlareDashboardContainerImageTags.Tag);
 
-        static void AssertImage(IResource resource, string image)
+        static void AssertImage(IResource resource, string registry, string image, string tag)
         {
             var annotation = Assert.Single(resource.Annotations.OfType<ContainerImageAnnotation>());
             Assert.Equal(image, annotation.Image);
-            Assert.Equal(FlareContainerImageTags.Tag, annotation.Tag);
-            Assert.Equal(FlareContainerImageTags.Registry, annotation.Registry);
+            Assert.NotEqual("latest", annotation.Tag);
+            Assert.Equal(tag, annotation.Tag);
+            Assert.Equal(registry, annotation.Registry);
         }
     }
 

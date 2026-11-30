@@ -183,7 +183,7 @@ public static class RedPandaBuilderExtensions
     /// Adds a Redpanda Console container to the application, configured to connect to the Redpanda broker.
     /// </summary>
     /// <remarks>
-    /// This version of the package defaults to the <inheritdoc cref="RedPandaContainerImageTags.ConsoleTag"/> tag of the <inheritdoc cref="RedPandaContainerImageTags.ConsoleImage"/> container image.
+    /// This version of the package defaults to the <inheritdoc cref="RedPandaConsoleContainerImageTags.Tag"/> tag of the <inheritdoc cref="RedPandaConsoleContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Redpanda server resource builder.</param>
     /// <param name="configureContainer">An optional callback to configure the Redpanda Console container resource.</param>
@@ -202,8 +202,8 @@ public static class RedPandaBuilderExtensions
         RedPandaConsoleContainerResource console = new(containerName);
 
         IResourceBuilder<RedPandaConsoleContainerResource> consoleBuilder = builder.ApplicationBuilder.AddResource(console)
-            .WithImage(RedPandaContainerImageTags.ConsoleImage, RedPandaContainerImageTags.ConsoleTag)
-            .WithImageRegistry(RedPandaContainerImageTags.Registry)
+            .WithImage(RedPandaConsoleContainerImageTags.Image, RedPandaConsoleContainerImageTags.Tag)
+            .WithImageRegistry(RedPandaConsoleContainerImageTags.Registry)
             .WithHttpEndpoint(targetPort: RedPandaConsoleContainerResource.HttpPort, name: RedPandaConsoleContainerResource.HttpEndpointName)
             .WithEnvironment(context => ConfigureConsoleContainer(context, builder.Resource))
             .WaitFor(builder)
@@ -240,7 +240,7 @@ public static class RedPandaBuilderExtensions
     /// so it works against any Kafka API compatible broker.
     /// </summary>
     /// <remarks>
-    /// This version of the package defaults to the <inheritdoc cref="RedPandaContainerImageTags.KafkaUiTag"/> tag of the <inheritdoc cref="RedPandaContainerImageTags.KafkaUiImage"/> container image.
+    /// This version of the package defaults to the <inheritdoc cref="RedPandaKafkaUIContainerImageTags.Tag"/> tag of the <inheritdoc cref="RedPandaKafkaUIContainerImageTags.Image"/> container image.
     /// </remarks>
     /// <param name="builder">The Redpanda server resource builder.</param>
     /// <param name="configureContainer">An optional callback to configure the Kafka UI container resource.</param>
@@ -259,8 +259,8 @@ public static class RedPandaBuilderExtensions
         RedPandaKafkaUiContainerResource kafkaUi = new(containerName);
 
         IResourceBuilder<RedPandaKafkaUiContainerResource> kafkaUiBuilder = builder.ApplicationBuilder.AddResource(kafkaUi)
-            .WithImage(RedPandaContainerImageTags.KafkaUiImage, RedPandaContainerImageTags.KafkaUiTag)
-            .WithImageRegistry(RedPandaContainerImageTags.KafkaUiRegistry)
+            .WithImage(RedPandaKafkaUIContainerImageTags.Image, RedPandaKafkaUIContainerImageTags.Tag)
+            .WithImageRegistry(RedPandaKafkaUIContainerImageTags.Registry)
             .WithHttpEndpoint(targetPort: RedPandaKafkaUiContainerResource.HttpPort, name: RedPandaKafkaUiContainerResource.HttpEndpointName)
             .WithEnvironment(context => ConfigureKafkaUiContainer(context, builder.Resource))
             .WaitFor(builder)

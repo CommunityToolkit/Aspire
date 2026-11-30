@@ -34,9 +34,9 @@ public class AzureContainerResourceCreationTests
         Assert.Equal("floci-az", resource.Name);
 
         Assert.True(resource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.AzureTag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.AzureImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.AzureRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociAzureContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociAzureContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociAzureContainerImageTags.Registry, imageAnnotations.Registry);
 
         Assert.True(resource.TryGetLastAnnotation(out EndpointAnnotation? endpointAnnotation));
         Assert.Equal(4577, endpointAnnotation.TargetPort);
@@ -135,9 +135,9 @@ public class AzureContainerResourceCreationTests
         Assert.Same(flociResource, uiResource.Parent);
 
         Assert.True(uiResource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.UITag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.UIImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.UIRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociUIContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociUIContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociUIContainerImageTags.Registry, imageAnnotations.Registry);
     }
 
     [Fact]

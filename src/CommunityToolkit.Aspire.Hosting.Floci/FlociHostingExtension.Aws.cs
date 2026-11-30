@@ -32,9 +32,9 @@ public static partial class FlociHostingExtension
         FlociAwsContainerResource resource = new(name) { DefaultRegion = defaultRegion, DefaultAccountId = defaultAccountId };
 
         var flociBuilder = builder.AddResource(resource)
-            .WithImage(FlociContainerImageTags.AwsImage)
-            .WithImageTag(FlociContainerImageTags.AwsTag)
-            .WithImageRegistry(FlociContainerImageTags.AwsRegistry)
+            .WithImage(FlociContainerImageTags.Image)
+            .WithImageTag(FlociContainerImageTags.Tag)
+            .WithImageRegistry(FlociContainerImageTags.Registry)
             .WithHttpEndpoint(
                 targetPort: FlociAwsContainerResource.AwsEndpointPort,
                 port: port,

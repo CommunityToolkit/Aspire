@@ -31,9 +31,9 @@ public static class FlareBuilderExtensions
     /// <summary>
     /// Adds a Flare observability stack to the application model: an OTLP ingest service (the returned
     /// resource), the query API, the alert worker and the dashboard. Containers are used for local development.
-    /// The default images are <inheritdoc cref="FlareContainerImageTags.IngestImage"/>,
-    /// <inheritdoc cref="FlareContainerImageTags.ApiImage"/>, <inheritdoc cref="FlareContainerImageTags.AlertWorkerImage"/>
-    /// and <inheritdoc cref="FlareContainerImageTags.DashboardImage"/>, all with the tag <inheritdoc cref="FlareContainerImageTags.Tag"/>.
+    /// The default images are <inheritdoc cref="FlareIngestContainerImageTags.Image"/>,
+    /// <inheritdoc cref="FlareApiContainerImageTags.Image"/>, <inheritdoc cref="FlareAlertWorkerContainerImageTags.Image"/>
+    /// and <inheritdoc cref="FlareDashboardContainerImageTags.Image"/>, all with the tag <inheritdoc cref="FlareIngestContainerImageTags.Tag"/>.
     /// </summary>
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
@@ -89,8 +89,8 @@ public static class FlareBuilderExtensions
             .WithEndpoint(port: OtlpGrpcPort, targetPort: OtlpGrpcPort, scheme: "http", name: FlareResource.OtlpGrpcEndpointName, isProxied: false)
             .WithEndpoint(FlareResource.OtlpGrpcEndpointName, e => e.Transport = "http2", createIfNotExists: false)
             .WithEndpoint(port: OtlpHttpPort, targetPort: OtlpHttpPort, scheme: "http", name: FlareResource.OtlpHttpEndpointName, isProxied: false)
-            .WithImage(FlareContainerImageTags.IngestImage, FlareContainerImageTags.Tag)
-            .WithImageRegistry(FlareContainerImageTags.Registry)
+            .WithImage(FlareIngestContainerImageTags.Image, FlareIngestContainerImageTags.Tag)
+            .WithImageRegistry(FlareIngestContainerImageTags.Registry)
             .WithReference(database, ClickHouseConnectionName)
             .WaitFor(database)
             .WithReference(redis, RedisConnectionName)
@@ -101,8 +101,8 @@ public static class FlareBuilderExtensions
 
         var api = builder.AddResource(apiResource)
             .WithHttpEndpoint(port: null, targetPort: ApiPort, name: FlareApiResource.HttpEndpointName)
-            .WithImage(FlareContainerImageTags.ApiImage, FlareContainerImageTags.Tag)
-            .WithImageRegistry(FlareContainerImageTags.Registry)
+            .WithImage(FlareApiContainerImageTags.Image, FlareApiContainerImageTags.Tag)
+            .WithImageRegistry(FlareApiContainerImageTags.Registry)
             .WithReference(database, ClickHouseConnectionName)
             .WaitFor(database)
             .WithReference(redis, RedisConnectionName)
@@ -114,8 +114,8 @@ public static class FlareBuilderExtensions
 
         builder.AddResource(alertWorkerResource)
             .WithHttpEndpoint(port: null, targetPort: ApiPort, name: "http")
-            .WithImage(FlareContainerImageTags.AlertWorkerImage, FlareContainerImageTags.Tag)
-            .WithImageRegistry(FlareContainerImageTags.Registry)
+            .WithImage(FlareAlertWorkerContainerImageTags.Image, FlareAlertWorkerContainerImageTags.Tag)
+            .WithImageRegistry(FlareAlertWorkerContainerImageTags.Registry)
             .WithReference(database, ClickHouseConnectionName)
             .WaitFor(database)
             .WithReference(redis, RedisConnectionName)
@@ -129,8 +129,8 @@ public static class FlareBuilderExtensions
         var apiBrowserEndpoint = api.GetEndpoint(FlareApiResource.HttpEndpointName, KnownNetworkIdentifiers.LocalhostNetwork);
         var dashboard = builder.AddResource(dashboardResource)
             .WithHttpEndpoint(port: dashboardPort, targetPort: DashboardPort, name: FlareDashboardResource.HttpEndpointName)
-            .WithImage(FlareContainerImageTags.DashboardImage, FlareContainerImageTags.Tag)
-            .WithImageRegistry(FlareContainerImageTags.Registry)
+            .WithImage(FlareDashboardContainerImageTags.Image, FlareDashboardContainerImageTags.Tag)
+            .WithImageRegistry(FlareDashboardContainerImageTags.Registry)
             .WithEnvironment("PUBLIC_API_URL", ReferenceExpression.Create($"{apiBrowserEndpoint}"))
             .WaitFor(api)
             .WithHttpHealthCheck("/")
