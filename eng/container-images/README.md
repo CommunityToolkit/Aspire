@@ -64,6 +64,7 @@ The updater runs with read-only permissions. Only its allowlisted source patch a
 report pass to a separate write-enabled job, which creates or refreshes
 `automation/container-images`. No diff means no PR. A closed, unmerged update PR
 pauses future publication until a manual run sets `resume=true`; there is no auto-merge.
+Publication refuses to overwrite an update branch containing unexpected commits.
 Existing maintainer-written PR content is preserved outside bot-managed blocks.
 The report lists checks performed and explicitly notes that integration builds and
 runtime tests were not run by the updater.
