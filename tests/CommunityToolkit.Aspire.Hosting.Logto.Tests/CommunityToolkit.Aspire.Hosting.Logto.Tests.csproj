@@ -1,4 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Logto\LogtoContainerImageTags.cs" />
+  </ItemGroup>
   
   <ItemGroup>
     <ProjectReference Include="..\..\examples\logto\CommunityToolkit.Aspire.Hosting.Logto.AppHost\CommunityToolkit.Aspire.Hosting.Logto.AppHost.csproj" />

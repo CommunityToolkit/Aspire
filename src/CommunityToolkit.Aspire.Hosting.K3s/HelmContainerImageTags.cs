@@ -2,7 +2,7 @@ namespace CommunityToolkit.Aspire.Hosting;
 
 internal static class HelmContainerImageTags
 {
-    internal const string Registry = "docker.io";
-    internal const string Image = "alpine/helm";
-    internal const string Tag = "4.3.0";
+    public const string Registry = "docker.io";
+    public const string Image = "alpine/helm";
+    public const string Tag = "4.3.0";
 }

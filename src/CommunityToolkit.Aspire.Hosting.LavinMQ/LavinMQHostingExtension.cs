@@ -94,8 +94,8 @@ public static class LavinMQHostingExtension
         }, healthCheckKey);
 
         return builder.AddResource(instance)
-                      .WithImage(LavinMQContainerImageSettings.Image, LavinMQContainerImageSettings.Tag)
-                      .WithImageRegistry(LavinMQContainerImageSettings.Registry)
+                      .WithImage(LavinMQContainerImageTags.Image, LavinMQContainerImageTags.Tag)
+                      .WithImageRegistry(LavinMQContainerImageTags.Registry)
                       .WithEndpoint(
                           port: amqpPort,
                           targetPort: LavinMQContainerResource.DefaultAmqpPort,

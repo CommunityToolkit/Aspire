@@ -63,8 +63,8 @@ public static class NgrokExtensions
             Directory.CreateDirectory(configurationFolder);
 
         var resourceBuilder = builder.AddResource(new NgrokResource(name))
-            .WithImage(NgrokContainerValues.Image, NgrokContainerValues.Tag)
-            .WithImageRegistry(NgrokContainerValues.Registry)
+            .WithImage(NgrokContainerImageTags.Image, NgrokContainerImageTags.Tag)
+            .WithImageRegistry(NgrokContainerImageTags.Registry)
             .WithIconName("GlobeArrowForward")
             .WithBindMount(configurationFolder, "/var/tmp/ngrok")
             .WithHttpEndpoint(targetPort: 4040, port: endpointPort, name: endpointName)
