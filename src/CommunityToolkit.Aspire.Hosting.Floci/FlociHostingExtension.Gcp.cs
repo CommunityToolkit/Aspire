@@ -27,9 +27,9 @@ public static partial class FlociHostingExtension
         FlociGcpContainerResource resource = new(name) { DefaultProjectId = defaultProjectId };
 
         var flociBuilder = builder.AddResource(resource)
-            .WithImage(FlociContainerImageTags.GcpImage)
-            .WithImageTag(FlociContainerImageTags.GcpTag)
-            .WithImageRegistry(FlociContainerImageTags.GcpRegistry)
+            .WithImage(FlociGcpContainerImageTags.Image)
+            .WithImageTag(FlociGcpContainerImageTags.Tag)
+            .WithImageRegistry(FlociGcpContainerImageTags.Registry)
             .WithHttpEndpoint(
                 targetPort: FlociGcpContainerResource.EndpointPort,
                 port: port,

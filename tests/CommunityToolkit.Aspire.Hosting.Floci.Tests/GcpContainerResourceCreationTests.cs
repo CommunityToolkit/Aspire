@@ -34,9 +34,9 @@ public class GcpContainerResourceCreationTests
         Assert.Equal("floci-gcp", resource.Name);
 
         Assert.True(resource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.GcpTag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.GcpImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.GcpRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociGcpContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociGcpContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociGcpContainerImageTags.Registry, imageAnnotations.Registry);
 
         Assert.True(resource.TryGetLastAnnotation(out EndpointAnnotation? endpointAnnotation));
         Assert.Equal(4588, endpointAnnotation.TargetPort);
@@ -136,9 +136,9 @@ public class GcpContainerResourceCreationTests
         Assert.Same(flociResource, uiResource.Parent);
 
         Assert.True(uiResource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.UITag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.UIImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.UIRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociUIContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociUIContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociUIContainerImageTags.Registry, imageAnnotations.Registry);
     }
 
     [Fact]

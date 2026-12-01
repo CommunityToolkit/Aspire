@@ -49,8 +49,8 @@ public static partial class OllamaResourceBuilderExtensions
         openWebUI.AddOllamaResource(builder.Resource);
 
         var resourceBuilder = builder.ApplicationBuilder.AddResource(openWebUI)
-                                                        .WithImage(OllamaContainerImageTags.OpenWebUIImage, OllamaContainerImageTags.OpenWebUITag)
-                                                        .WithImageRegistry(OllamaContainerImageTags.OpenWebUIRegistry)
+                                                        .WithImage(OpenWebUIContainerImageTags.Image, OpenWebUIContainerImageTags.Tag)
+                                                        .WithImageRegistry(OpenWebUIContainerImageTags.Registry)
                                                         .WithIconName("Chat")
                                                         .WithHttpEndpoint(targetPort: 8080, name: "http")
                                                         .WithEnvironment(context => ConfigureOpenWebUIContainer(context, openWebUI))

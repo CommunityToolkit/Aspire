@@ -21,7 +21,7 @@ public class AddRavenDBTests
         var image = Assert.Single(serverResource.Annotations.OfType<ContainerImageAnnotation>());
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("ravendb/ravendb", image.Image);
-        Assert.Equal("7.2-latest", image.Tag);
+        Assert.Equal(RavenDBContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]

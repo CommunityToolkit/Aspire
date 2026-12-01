@@ -191,7 +191,7 @@ public static class VLLMResourceBuilderExtensions
         if (builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var containerAnnotation)
             && containerAnnotation.Image == VLLMContainerImageTags.Image)
         {
-            containerAnnotation.Image = VLLMContainerImageTags.RocmImage;
+            containerAnnotation.Image = VLLMRocmContainerImageTags.Image;
         }
 
         return builder.WithContainerRuntimeArgs("--device", "/dev/kfd", "--device", "/dev/dri");

@@ -2,11 +2,12 @@ namespace CommunityToolkit.Aspire.Hosting.Ollama;
 
 internal static class OllamaContainerImageTags
 {
+    /// <summary>docker.io</summary>
     public const string Registry = "docker.io";
-    public const string Image = "ollama/ollama";
-    public const string Tag = "0.34.4";
 
-    public const string OpenWebUIRegistry = "ghcr.io";
-    public const string OpenWebUIImage = "open-webui/open-webui";
-    public const string OpenWebUITag = "0.11.4";
+    /// <summary>ollama/ollama</summary>
+    public const string Image = "ollama/ollama";
+
+    /// <summary>0.34.4</summary>
+    public const string Tag = "0.34.4";
 }

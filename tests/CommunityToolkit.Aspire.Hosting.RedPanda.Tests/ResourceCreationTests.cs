@@ -33,9 +33,9 @@ public class ResourceCreationTests
         Assert.Equal("redpanda", resource.Name);
 
         Assert.True(resource.TryGetLastAnnotation(out ContainerImageAnnotation? image));
-        Assert.Equal("redpandadata/redpanda", image.Image);
-        Assert.Equal("v26.2.3", image.Tag);
-        Assert.Equal("docker.redpanda.com", image.Registry);
+        Assert.Equal(RedPandaContainerImageTags.Image, image.Image);
+        Assert.Equal(RedPandaContainerImageTags.Tag, image.Tag);
+        Assert.Equal(RedPandaContainerImageTags.Registry, image.Registry);
     }
 
     [Fact]
@@ -119,8 +119,9 @@ public class ResourceCreationTests
         Assert.Equal("redpanda-console", console.Name);
 
         Assert.True(console.TryGetLastAnnotation(out ContainerImageAnnotation? image));
-        Assert.Equal("redpandadata/console", image.Image);
-        Assert.Equal("v3.12.0", image.Tag);
+        Assert.Equal(RedPandaConsoleContainerImageTags.Image, image.Image);
+        Assert.Equal(RedPandaConsoleContainerImageTags.Tag, image.Tag);
+        Assert.Equal(RedPandaConsoleContainerImageTags.Registry, image.Registry);
     }
 
     [Fact]
@@ -136,9 +137,9 @@ public class ResourceCreationTests
         Assert.Equal("redpanda-kafka-ui", kafkaUi.Name);
 
         Assert.True(kafkaUi.TryGetLastAnnotation(out ContainerImageAnnotation? image));
-        Assert.Equal("kafbat/kafka-ui", image.Image);
-        Assert.Equal("v1.5.0", image.Tag);
-        Assert.Equal("docker.io", image.Registry);
+        Assert.Equal(RedPandaKafkaUIContainerImageTags.Image, image.Image);
+        Assert.Equal(RedPandaKafkaUIContainerImageTags.Tag, image.Tag);
+        Assert.Equal(RedPandaKafkaUIContainerImageTags.Registry, image.Registry);
     }
 
     [Fact]

@@ -5,7 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Flare\FlareContainerImageTags.cs" />
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Flare\FlareIngestContainerImageTags.cs" />
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Flare\FlareApiContainerImageTags.cs" />
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Flare\FlareAlertWorkerContainerImageTags.cs" />
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.Flare\FlareDashboardContainerImageTags.cs" />
   </ItemGroup>
 
   <ItemGroup>

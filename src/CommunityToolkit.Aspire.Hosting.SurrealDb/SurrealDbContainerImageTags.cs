@@ -3,13 +3,14 @@
 
 namespace Aspire.Hosting;
 
-internal sealed class SurrealDbContainerImageTags
+internal static class SurrealDbContainerImageTags
 {
+    /// <summary>docker.io</summary>
     public const string Registry = "docker.io";
+
+    /// <summary>surrealdb/surrealdb</summary>
     public const string Image = "surrealdb/surrealdb";
+
+    /// <summary>v3.3.0</summary>
     public const string Tag = "v3.3.0";
-    
-    public const string SurrealistRegistry = "docker.io";
-    public const string SurrealistImage = "surrealdb/surrealist";
-    public const string SurrealistTag = "3.9.12";
 }

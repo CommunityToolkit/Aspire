@@ -500,7 +500,7 @@ public static class SurrealDbBuilderExtensions
 
     /// <summary>
     /// Adds a Surrealist UI instance for SurrealDB to the application model.
-    /// The default image is <inheritdoc cref="SurrealDbContainerImageTags.SurrealistImage"/> and the tag is <inheritdoc cref="SurrealDbContainerImageTags.SurrealistTag"/>.
+    /// The default image is <inheritdoc cref="SurrealistContainerImageTags.Image"/> and the tag is <inheritdoc cref="SurrealistContainerImageTags.Tag"/>.
     /// </summary>
     /// <param name="builder">The SurrealDB server resource builder.</param>
     /// <param name="configureContainer">Callback to configure Surrealist container resource.</param>
@@ -529,8 +529,8 @@ public static class SurrealDbBuilderExtensions
 
         var surrealistContainer = new SurrealistContainerResource(containerName);
         var surrealistContainerBuilder = builder.ApplicationBuilder.AddResource(surrealistContainer)
-            .WithImage(SurrealDbContainerImageTags.SurrealistImage, SurrealDbContainerImageTags.SurrealistTag)
-            .WithImageRegistry(SurrealDbContainerImageTags.SurrealistRegistry)
+            .WithImage(SurrealistContainerImageTags.Image, SurrealistContainerImageTags.Tag)
+            .WithImageRegistry(SurrealistContainerImageTags.Registry)
             .WithHttpEndpoint(targetPort: 8080, name: "http")
             .WithRelationship(builder.Resource, "Surrealist")
             .WithIconName("WindowDatabase")

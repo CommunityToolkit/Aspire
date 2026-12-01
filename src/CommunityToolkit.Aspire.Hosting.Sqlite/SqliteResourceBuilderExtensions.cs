@@ -77,8 +77,8 @@ public static class SqliteResourceBuilderExtensions
         var resource = new SqliteWebResource(containerName);
 
         var resourceBuilder = builder.ApplicationBuilder.AddResource(resource)
-                                .WithImage(SqliteContainerImageTags.SqliteWebImage, SqliteContainerImageTags.SqliteWebTag)
-                                .WithImageRegistry(SqliteContainerImageTags.SqliteWebRegistry)
+                                .WithImage(SqliteWebContainerImageTags.Image, SqliteWebContainerImageTags.Tag)
+                                .WithImageRegistry(SqliteWebContainerImageTags.Registry)
                                 .WithHttpEndpoint(targetPort: 8080, name: "http")
                                 .WithArgs(builder.Resource.DatabaseFileName)
                                 .WithBindMount(builder.Resource.DatabasePath, "/data")

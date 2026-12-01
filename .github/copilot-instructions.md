@@ -17,6 +17,7 @@ This repository contains community-maintained Aspire integrations and extensions
 ### Code review
 
 - Flag newly introduced `ASPIREATS001` suppressions, including pragma directives and `NoWarn` entries. `AspireExport` is no longer experimental; ask contributors to remove only that suppression while preserving other warning IDs and the `AspireExport` attribute.
+- For Hosting image defaults, enforce `.github/instructions/container-images.instructions.md`: one matching `*ContainerImageTags` type/file per image, containing only literal `Registry`, `Image`, `Tag` constants. Review coordinated and derived image policies alongside metadata changes.
 
 ### Working approach
 

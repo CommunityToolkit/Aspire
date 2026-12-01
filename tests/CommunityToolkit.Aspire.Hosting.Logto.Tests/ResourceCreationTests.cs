@@ -23,7 +23,7 @@ public class ResourceCreationTests
         var image = Assert.Single(resource.Annotations.OfType<ContainerImageAnnotation>());
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("svhd/logto", image.Image);
-        Assert.Equal("1.43", image.Tag);
+        Assert.Equal(LogtoContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]

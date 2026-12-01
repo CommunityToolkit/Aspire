@@ -139,8 +139,8 @@ public static partial class FlociHostingExtension
         var flociUI = new FlociUIContainerResource(containerName, flociResource);
 
         var flociUIBuilder = builder.ApplicationBuilder.AddResource(flociUI)
-            .WithImage(FlociContainerImageTags.UIImage, FlociContainerImageTags.UITag)
-            .WithImageRegistry(FlociContainerImageTags.UIRegistry)
+            .WithImage(FlociUIContainerImageTags.Image, FlociUIContainerImageTags.Tag)
+            .WithImageRegistry(FlociUIContainerImageTags.Registry)
             .WithHttpEndpoint(
                 targetPort: FlociUIContainerResource.UIPort,
                 name: FlociUIContainerResource.PrimaryEndpointName)

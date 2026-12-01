@@ -38,7 +38,7 @@ public class ContainerResourceCreationTests
         Assert.True(resource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
         Assert.Equal("mcr.microsoft.com", imageAnnotations!.Registry);
         Assert.Equal("azure-databases/data-api-builder", imageAnnotations.Image);
-        Assert.Equal("2.0.12", imageAnnotations.Tag);
+        Assert.Equal(DataApiBuilderContainerImageTags.Tag, imageAnnotations.Tag);
 
         // verify ports
 

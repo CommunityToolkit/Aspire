@@ -150,7 +150,7 @@ public class ResourceCreationTests
         var resource = Assert.Single(appModel.Resources.OfType<AzureStorageExplorerResource>());
         var image = Assert.Single(resource.Annotations.OfType<ContainerImageAnnotation>());
 
-        Assert.Equal("4.0.0", image.Tag);
+        Assert.Equal(AzureStorageExplorerContainerImageTags.Tag, image.Tag);
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("sebagomez/azurestorageexplorer", image.Image);
     }

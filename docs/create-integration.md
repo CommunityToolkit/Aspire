@@ -26,7 +26,9 @@ To create a new integration, you'll need to create a new project in the `src/` d
 
 To improve discovery of the integration when someone consumes the NuGet package, extension methods for adding the integration should be placed in the `Aspire.Hosting` for hosting integrations or `Microsoft.Extensions.Hosting` for client integrations. For custom resources created in hosting integrations, use the `Aspire.Hosting.ApplicationModel` namespace.
 
-If your integration will be pulling a container image from a registry, you should specify a specific tag for the image in a `major.minor` format to pull, and not use the `latest` tag. This will ensure that the integration is stable and not affected by changes to the image. If the image is not versioned, you should use the `sha256` digest of the image.
+If your integration pulls a container image, put its defaults in an internal static `{Role}ContainerImageTags` class in a matching file, with only `public const string Registry`, `Image`, and `Tag` in that order. Give every companion image its own holder, even when values repeat. Preserve the upstream tag format, prefix, precision and variants; prefer a versioned release over `latest`. A version tag may still be mutable. Digest-only images require an explicit policy rather than conversion to a floating tag.
+
+Run the network-free convention check with `dotnet run --project eng/container-images/ContainerImages -- validate --root .`. The independent [container image updater](../eng/container-images/README.md) maintains compatible defaults weekly; register coordinated releases or derived variants in its policy when adding them.
 
 ## 🪧 Example application
 

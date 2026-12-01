@@ -5,9 +5,9 @@ internal static class ActiveMQSettings
     public static IActiveMQSettings ForClassic =>
         new ActiveMQSettingsImpl
         {
-            Registry = ActiveMQClassicContainerImageSettings.Registry,
-            Image = ActiveMQClassicContainerImageSettings.Image,
-            Tag = ActiveMQClassicContainerImageSettings.Tag,
+            Registry = ActiveMQClassicContainerImageTags.Registry,
+            Image = ActiveMQClassicContainerImageTags.Image,
+            Tag = ActiveMQClassicContainerImageTags.Tag,
             EnvironmentVariableUsername = ActiveMQClassicContainerImageSettings.EnvironmentVariableUsername,
             EnvironmentVariablePassword = ActiveMQClassicContainerImageSettings.EnvironmentVariablePassword,
             JolokiaPath = ActiveMQClassicContainerImageSettings.JolokiaPath,
@@ -18,9 +18,9 @@ internal static class ActiveMQSettings
     public static IActiveMQSettings ForArtemis =>
         new ActiveMQSettingsImpl
         {
-            Registry = ActiveMQArtemisContainerImageSettings.Registry,
-            Image = ActiveMQArtemisContainerImageSettings.Image,
-            Tag = ActiveMQArtemisContainerImageSettings.Tag,
+            Registry = ActiveMQArtemisContainerImageTags.Registry,
+            Image = ActiveMQArtemisContainerImageTags.Image,
+            Tag = ActiveMQArtemisContainerImageTags.Tag,
             EnvironmentVariableUsername = ActiveMQArtemisContainerImageSettings.EnvironmentVariableUsername,
             EnvironmentVariablePassword = ActiveMQArtemisContainerImageSettings.EnvironmentVariablePassword,
             JolokiaPath = ActiveMQArtemisContainerImageSettings.JolokiaPath,

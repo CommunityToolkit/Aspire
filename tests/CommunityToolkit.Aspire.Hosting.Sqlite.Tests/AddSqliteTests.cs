@@ -118,9 +118,9 @@ public class AddSqliteTests
 
         Assert.True(sqliteWeb.TryGetAnnotationsOfType<ContainerImageAnnotation>(out var imageAnnotations));
         var imageAnnotation = Assert.Single(imageAnnotations);
-        Assert.Equal(SqliteContainerImageTags.SqliteWebImage, imageAnnotation.Image);
-        Assert.Equal(SqliteContainerImageTags.SqliteWebTag, imageAnnotation.Tag);
-        Assert.Equal(SqliteContainerImageTags.SqliteWebRegistry, imageAnnotation.Registry);
+        Assert.Equal(SqliteWebContainerImageTags.Image, imageAnnotation.Image);
+        Assert.Equal(SqliteWebContainerImageTags.Tag, imageAnnotation.Tag);
+        Assert.Equal(SqliteWebContainerImageTags.Registry, imageAnnotation.Registry);
 
         var env = await sqliteWeb.GetArgumentListAsync();
         var envVar = Assert.Single(env);

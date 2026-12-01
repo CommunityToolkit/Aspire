@@ -1,0 +1,198 @@
+name: Update container images
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Report available updates without changing source or opening a PR
+        type: boolean
+        default: true
+      resume:
+        description: Resume updates after a maintainer closed an earlier update PR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-image-updates
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      base: ${{ steps.base.outputs.sha }}
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: "10.0.x"
+      - run: dotnet build eng/container-images/ContainerImages.slnx --configuration Release
+      - run: dotnet run --project eng/container-images/ContainerImages.Tests --configuration Release --no-build
+      - name: Resolve registry updates
+        shell: pwsh
+        env:
+          DRY_RUN: ${{ inputs.dry-run || false }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $command = if ($env:DRY_RUN -eq 'true') { 'check' } else { 'update' }
+          dotnet run --project eng/container-images/ContainerImages --configuration Release --no-build -- $command --root . --report "$env:RUNNER_TEMP/image-report.md"
+          if ($LASTEXITCODE -ne 0) { throw 'Image discovery or registry validation failed; no PR will be published.' }
+          Get-Content "$env:RUNNER_TEMP/image-report.md" >> $env:GITHUB_STEP_SUMMARY
+      - name: Validate updated metadata
+        run: dotnet run --project eng/container-images/ContainerImages --configuration Release --no-build -- validate --root .
+      - name: Prepare source-only patch
+        id: patch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(git diff --name-only)
+          if ($files | Where-Object { $_ -notmatch '^src/CommunityToolkit\.Aspire\.Hosting\.[^/]+/[^/]+ContainerImageTags\.cs$' }) {
+            throw 'Updater changed a file outside the image metadata allowlist.'
+          }
+          git diff --output="$env:RUNNER_TEMP/image-updates.patch" -- src
+          "changed=$($files.Count -gt 0)".ToLowerInvariant() >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: container-image-updates
+          path: |
+            ${{ runner.temp }}/image-updates.patch
+            ${{ runner.temp }}/image-report.md
+          retention-days: 7
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: container-image-updates
+          path: ${{ runner.temp }}/image-updates
+      - name: Commit and create or refresh weekly PR
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          RESUME: ${{ inputs.resume || false }}
+          TRACKING_ISSUE: ${{ vars.CONTAINER_IMAGES_ISSUE }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $branch = 'automation/container-images'
+          $owner = ($env:GH_REPO -split '/')[0]
+          $prs = @(gh api "repos/$env:GH_REPO/pulls?state=all&head=${owner}:$branch&per_page=100" | ConvertFrom-Json)
+          $open = $prs | Where-Object state -eq 'open' | Select-Object -First 1
+          $latest = $prs | Sort-Object created_at -Descending | Select-Object -First 1
+          if (!$open -and $env:RESUME -ne 'true' -and $latest -and $latest.state -eq 'closed' -and !$latest.merged_at) {
+            'Updates paused: an earlier update PR was closed without merging. Use workflow_dispatch with resume=true to resume.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          gh auth setup-git
+          $remote = @(git ls-remote --heads origin "refs/heads/$branch")
+          $expected = if ($remote.Count) { ($remote[0] -split '\s+')[0] } else { '' }
+          git switch -c $branch
+          git apply --check "$env:RUNNER_TEMP/image-updates/image-updates.patch"
+          git apply "$env:RUNNER_TEMP/image-updates/image-updates.patch"
+          $files = @(git diff --name-only)
+          if (!$files.Count -or ($files | Where-Object { $_ -notmatch '^src/CommunityToolkit\.Aspire\.Hosting\.[^/]+/[^/]+ContainerImageTags\.cs$' })) {
+            throw 'Patch is empty or outside the image metadata allowlist.'
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- $files
+          if ($expected) {
+            git fetch --no-tags origin "refs/heads/$branch"
+            $mergeBase = git merge-base HEAD FETCH_HEAD
+            if ($mergeBase -ne $expected) {
+              $commits = @(git rev-list "$mergeBase..FETCH_HEAD")
+              $author = git show -s --format=%ae FETCH_HEAD
+              $subject = git show -s --format=%s FETCH_HEAD
+              if ($commits.Count -ne 1 -or $author -ne '41898282+github-actions[bot]@users.noreply.github.com' -or $subject -ne 'chore: update container image defaults') {
+                throw 'The update branch contains unexpected commits; refusing to overwrite them.'
+              }
+            }
+            if ($open) {
+              $previousTree = git rev-parse 'FETCH_HEAD^{tree}'
+              $nextTree = git write-tree
+              if ($previousTree -eq $nextTree) {
+                'The existing PR already contains these updates; nothing to publish.' >> $env:GITHUB_STEP_SUMMARY
+                exit 0
+              }
+            }
+          }
+          git commit -m 'chore: update container image defaults'
+          $sha = git rev-parse HEAD
+          $assessment = @"
+          <!-- copilot-assessment:v1 -->
+          ### Agent assessment
+
+          Self-reported assessment, not an independent review.
+
+          Assessed revision: ``$sha``
+
+          | Dimension | Assessment | Rationale |
+          |---|---|---|
+          | Change confidence | Unknown | ↓ Registry and metadata checks passed, but image runtime compatibility has not been validated. |
+          <!-- /copilot-assessment -->
+          "@
+          $report = Get-Content "$env:RUNNER_TEMP/image-updates/image-report.md" -Raw
+          $managed = @"
+          <!-- container-image-update-report -->
+          $report
+
+          Validation (passed): isolated solution build, deterministic updater tests, metadata convention check before/after editing, registry tag/variant/platform checks. Integration builds and runtime tests were not run here. Approve the PR workflows to run integration CI.
+          <!-- /container-image-update-report -->
+          "@
+          if ($open) {
+            # Replace only bot-managed blocks; retain maintainer notes and checklist changes.
+            $body = [regex]::Replace($open.body, '(?s)<!-- copilot-assessment:v1 -->.*?<!-- /copilot-assessment -->\s*', '')
+            $pattern = '(?s)<!-- container-image-update-report -->.*?<!-- /container-image-update-report -->'
+            if ($body -match $pattern) {
+              $body = [regex]::Replace($body, $pattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $managed })
+            } else {
+              $body += "`n`n$managed"
+            }
+          } else {
+            $body = Get-Content .github/PULL_REQUEST_TEMPLATE.md -Raw
+            $issue = if ($env:TRACKING_ISSUE -match '^\d+$') { "Relates to #$env:TRACKING_ISSUE" } else { 'Related issue: N/A (scheduled container image maintenance).' }
+            $body = $body.Replace('**Closes #<ISSUE_NUMBER>**', "**$issue**")
+            $body = $body.Replace('<!-- Add an overview of the changes here -->', 'Update Hosting integration container image defaults within the configured release boundaries.')
+            $body += "`n`nThis maintenance PR originates from the repository workflow rather than a contributor fork. No auto-merge is enabled.`n`n$managed"
+          }
+          $body = "$assessment`n`n$body"
+          $path = "$env:RUNNER_TEMP/container-images-pr.md"
+          [System.IO.File]::WriteAllText($path, $body)
+          git push "--force-with-lease=refs/heads/${branch}:$expected" origin "HEAD:refs/heads/$branch"
+          if ($open) {
+            $live = gh api "repos/$env:GH_REPO/pulls/$($open.number)" | ConvertFrom-Json
+            if ($live.state -ne 'open' -or $live.body -cne $open.body) {
+              throw 'The PR was closed or its body changed concurrently; refusing to overwrite the live description.'
+            }
+            $payload = @{ body = $body } | ConvertTo-Json -Compress
+            $payload | gh api --method PATCH "repos/$env:GH_REPO/pulls/$($open.number)" --input -
+          } else {
+            gh pr create --repo $env:GH_REPO --base $env:BASE_BRANCH --head $branch --title 'chore: update container image defaults' --body-file $path
+          }

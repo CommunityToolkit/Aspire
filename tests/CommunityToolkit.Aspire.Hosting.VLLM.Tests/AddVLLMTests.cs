@@ -130,8 +130,8 @@ public class AddVLLMTests
         await AssertContainerRuntimeArgs(resource, "--device", "/dev/kfd", "--device", "/dev/dri");
 
         Assert.True(resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var image));
-        Assert.Equal(VLLMContainerImageTags.RocmImage, image.Image);
-        Assert.Equal(VLLMContainerImageTags.Tag, image.Tag);
+        Assert.Equal(VLLMRocmContainerImageTags.Image, image.Image);
+        Assert.Equal(VLLMRocmContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]

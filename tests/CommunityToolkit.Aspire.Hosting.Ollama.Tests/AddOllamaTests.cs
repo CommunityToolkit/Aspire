@@ -150,9 +150,9 @@ public class AddOllamaTests
 
         Assert.True(resource.TryGetAnnotationsOfType<ContainerImageAnnotation>(out var imageAnnotations));
         var imageAnnotation = Assert.Single(imageAnnotations);
-        Assert.Equal(OllamaContainerImageTags.OpenWebUIImage, imageAnnotation.Image);
-        Assert.Equal(OllamaContainerImageTags.OpenWebUITag, imageAnnotation.Tag);
-        Assert.Equal(OllamaContainerImageTags.OpenWebUIRegistry, imageAnnotation.Registry);
+        Assert.Equal(OpenWebUIContainerImageTags.Image, imageAnnotation.Image);
+        Assert.Equal(OpenWebUIContainerImageTags.Tag, imageAnnotation.Tag);
+        Assert.Equal(OpenWebUIContainerImageTags.Registry, imageAnnotation.Registry);
 
         Assert.False(resource.TryGetAnnotationsOfType<ContainerMountAnnotation>(out _));
 

@@ -34,9 +34,9 @@ public class AwsContainerResourceCreationTests
         Assert.Equal("floci", resource.Name);
 
         Assert.True(resource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.AwsTag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.AwsImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.AwsRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociContainerImageTags.Registry, imageAnnotations.Registry);
     }
 
     [Fact]
@@ -113,9 +113,9 @@ public class AwsContainerResourceCreationTests
         Assert.Same(flociResource, uiResource.Parent);
 
         Assert.True(uiResource.TryGetLastAnnotation(out ContainerImageAnnotation? imageAnnotations));
-        Assert.Equal(FlociContainerImageTags.UITag, imageAnnotations.Tag);
-        Assert.Equal(FlociContainerImageTags.UIImage, imageAnnotations.Image);
-        Assert.Equal(FlociContainerImageTags.UIRegistry, imageAnnotations.Registry);
+        Assert.Equal(FlociUIContainerImageTags.Tag, imageAnnotations.Tag);
+        Assert.Equal(FlociUIContainerImageTags.Image, imageAnnotations.Image);
+        Assert.Equal(FlociUIContainerImageTags.Registry, imageAnnotations.Registry);
 
         Assert.True(uiResource.TryGetLastAnnotation(out EndpointAnnotation? endpointAnnotation));
         Assert.Equal(4500, endpointAnnotation.TargetPort);

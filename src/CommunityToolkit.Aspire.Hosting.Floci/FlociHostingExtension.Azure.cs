@@ -27,9 +27,9 @@ public static partial class FlociHostingExtension
         FlociAzureContainerResource resource = new(name);
 
         var flociBuilder = builder.AddResource(resource)
-            .WithImage(FlociContainerImageTags.AzureImage)
-            .WithImageTag(FlociContainerImageTags.AzureTag)
-            .WithImageRegistry(FlociContainerImageTags.AzureRegistry)
+            .WithImage(FlociAzureContainerImageTags.Image)
+            .WithImageTag(FlociAzureContainerImageTags.Tag)
+            .WithImageRegistry(FlociAzureContainerImageTags.Registry)
             .WithHttpEndpoint(
                 targetPort: FlociAzureContainerResource.EndpointPort,
                 port: port,

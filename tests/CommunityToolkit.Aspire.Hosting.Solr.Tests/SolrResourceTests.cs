@@ -23,7 +23,7 @@ public class SolrResourceTests
         var image = Assert.Single(solr.Resource.Annotations.OfType<ContainerImageAnnotation>());
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("library/solr", image.Image);
-        Assert.Equal("10.0.0", image.Tag);
+        Assert.Equal(SolrContainerImageTags.Tag, image.Tag);
     }
 
     [Fact]
