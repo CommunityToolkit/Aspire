@@ -34,6 +34,6 @@
     "@types/node": "^26.6.6",
     "bumpp": "^12.3.0",
     "typescript": "^7.0.2",
-    "vite-plus": "^1.2.0"
+    "vite-plus": "^1.8.0"
   }
 }
