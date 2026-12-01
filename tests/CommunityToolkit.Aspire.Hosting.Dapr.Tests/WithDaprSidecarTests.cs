@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace CommunityToolkit.Aspire.Hosting.Dapr.Tests;
 
@@ -35,6 +37,27 @@ public class WithDaprSidecarTests
         var annotation = Assert.Single(annotations);
 
         Assert.True(annotation.InitialSnapshot.IsHidden);
+    }
+
+    [Fact]
+    public async Task SidecarHealthCheckRegisteredAndUnhealthyUntilCliCreated()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+#pragma warning disable ASPIREDOTNETPROJECT001
+        builder.AddDotnetProject("test", new Projects.CommunityToolkit_Aspire_Hosting_Dapr_ServiceA().ProjectPath)
+#pragma warning restore ASPIREDOTNETPROJECT001
+            .WithDaprSidecar();
+
+        var sidecar = Assert.Single(builder.Resources.OfType<DaprSidecarResource>());
+
+        using var services = builder.Services.BuildServiceProvider();
+        var options = services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var registration = Assert.Single(options.Registrations, r => r.Name == sidecar.HealthCheckKey);
+
+        var result = await registration.Factory(services).CheckHealthAsync(new HealthCheckContext { Registration = registration });
+
+        Assert.Equal(HealthStatus.Unhealthy, result.Status);
     }
 
     [Fact]

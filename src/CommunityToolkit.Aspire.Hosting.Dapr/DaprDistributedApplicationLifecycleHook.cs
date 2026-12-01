@@ -305,6 +305,14 @@ internal sealed class DaprDistributedApplicationLifecycleHook(
             // The CLI is an artifact of a local run, so it should not be published...
             daprCli.Annotations.Add(ManifestPublishingCallbackAnnotation.Ignore);
 
+            // Report the sidecar as healthy only once the Dapr runtime is ready, so that consumers
+            // can wait for components and the app channel to be initialized.
+            if (daprSidecar is DaprSidecarResource sidecarResource)
+            {
+                sidecarResource.CliResource = daprCli;
+                daprCli.Annotations.Add(new HealthCheckAnnotation(sidecarResource.HealthCheckKey));
+            }
+
             // https://github.com/CommunityToolkit/Aspire/issues/507
             // The CLI should be a child of the resource that it is associated with.
             daprCli.Annotations.Add(new ResourceRelationshipAnnotation(resource, "Parent"));

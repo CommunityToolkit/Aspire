@@ -3,6 +3,8 @@
 
 using Aspire.Hosting.ApplicationModel;
 using CommunityToolkit.Aspire.Hosting.Dapr;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting;
 
@@ -65,7 +67,15 @@ public static class IDistributedApplicationResourceBuilderExtensions
         // Add Dapr is idempotent, so we can call it multiple times.
         builder.ApplicationBuilder.AddDapr();
 
-        var sidecarBuilder = builder.ApplicationBuilder.AddResource(new DaprSidecarResource($"{builder.Resource.Name}-dapr"))
+        var sidecar = new DaprSidecarResource($"{builder.Resource.Name}-dapr");
+
+        builder.ApplicationBuilder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+            sidecar.HealthCheckKey,
+            _ => new DaprSidecarHealthCheck(sidecar),
+            failureStatus: HealthStatus.Unhealthy,
+            tags: null));
+
+        var sidecarBuilder = builder.ApplicationBuilder.AddResource(sidecar)
                                                        .WithIconName("Cube")
                                                        .WithInitialState(new()
                                                        {
