@@ -144,8 +144,6 @@ public static class MongoDBBuilderExtensions
             return;
         }
 
-        // DbGate assumes MongoDB is being accessed over a default Aspire container network and hardcodes the resource address
-        // This will need to be refactored once updated service discovery APIs are available
         context.EnvironmentVariables.Add(label, name);
         context.EnvironmentVariables.Add($"URL_{connectionId}", mongoDBServer.ConnectionStringExpression);
         context.EnvironmentVariables.Add($"ENGINE_{connectionId}", "mongo@dbgate-plugin-mongo");
@@ -174,8 +172,7 @@ public static class MongoDBBuilderExtensions
                 Id = mongoDbServerResource.Name,
                 Name = mongoDbServerResource.Name,
                 DbType = DbxDatabaseType.MongoDb,
-                Host = mongoDbServerResource.Name,
-                Port = ushort.Parse(mongoDbServerResource.PrimaryEndpoint.TargetPort!.Value.ToString()),
+                Endpoint = mongoDbServerResource.PrimaryEndpoint,
                 Username = await mongoDbServerResource.UserNameReference.GetValueAsync(context.CancellationToken) ?? string.Empty,
                 Password = mongoDbServerResource.PasswordParameter is not null 
                     ? await mongoDbServerResource.PasswordParameter.GetValueAsync(context.CancellationToken) ?? string.Empty 

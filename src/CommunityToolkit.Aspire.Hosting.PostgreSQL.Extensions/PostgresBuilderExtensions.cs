@@ -182,13 +182,13 @@ public static class PostgresBuilderExtensions
          ? ReferenceExpression.Create($"postgres")
          : ReferenceExpression.Create($"{postgresServer.UserNameParameter}");
 
-        // DbGate assumes Postgres is being accessed over a default Aspire container network and hardcodes the resource address
-        // This will need to be refactored once updated service discovery APIs are available
+        var endpoint = postgresServer.PrimaryEndpoint;
+
         context.EnvironmentVariables.Add($"LABEL_{connectionId}", postgresServer.Name);
-        context.EnvironmentVariables.Add($"SERVER_{connectionId}", postgresServer.Name);
+        context.EnvironmentVariables.Add($"SERVER_{connectionId}", endpoint.Property(EndpointProperty.Host));
         context.EnvironmentVariables.Add($"USER_{connectionId}", userParameter);
         context.EnvironmentVariables.Add($"PASSWORD_{connectionId}", postgresServer.PasswordParameter);
-        context.EnvironmentVariables.Add($"PORT_{connectionId}", postgresServer.PrimaryEndpoint.TargetPort!.ToString()!);
+        context.EnvironmentVariables.Add($"PORT_{connectionId}", endpoint.Property(EndpointProperty.Port));
         context.EnvironmentVariables.Add($"ENGINE_{connectionId}", "postgres@dbgate-plugin-postgres");
 
         if (context.EnvironmentVariables.GetValueOrDefault("CONNECTIONS") is string { Length: > 0 } connections)
@@ -219,7 +219,7 @@ public static class PostgresBuilderExtensions
                  };
                  return new AdminerLoginServer
                  {
-                     Server = postgresServer.Name,
+                     Server = await AdminerLoginServer.GetServerAddressAsync(postgresServer.PrimaryEndpoint, context),
                      UserName = user,
                      Password = await postgresServer.PasswordParameter.GetValueAsync(context.CancellationToken),
                      Driver = "pgsql"
@@ -258,8 +258,7 @@ public static class PostgresBuilderExtensions
                 Id = postgresServerResource.Name,
                 Name = postgresServerResource.Name,
                 DbType = DbxDatabaseType.Postgres,
-                Host = postgresServerResource.Name,
-                Port = ushort.Parse(postgresServerResource.PrimaryEndpoint.TargetPort!.Value.ToString()),
+                Endpoint = postgresServerResource.PrimaryEndpoint,
                 Username = await postgresServerResource.UserNameReference.GetValueAsync(context.CancellationToken) ?? string.Empty,
                 Password = await postgresServerResource.PasswordParameter.GetValueAsync(context.CancellationToken) ?? string.Empty,
             }    
