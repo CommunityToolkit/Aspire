@@ -34,7 +34,7 @@ jobs:
           PACK_ARGS="-c ${{ env.DOTNET_CONFIGURATION }} -o ./nuget -p:CI=true"
 
           if [ "${{ inputs.validate_version }}" = true ]; then
-          PACK_ARGS="$PACK_ARGS -p:PackageVersion=${{ steps.git_tag.outputs.tag }} -p:ReleaseBuild=true -p:PreviewVersionTimestamp=$(date -u +%y%m%d-%H%M)"
+          PACK_ARGS="$PACK_ARGS -p:Version=${{ steps.git_tag.outputs.tag }} -p:ReleaseBuild=true -p:PreviewVersionTimestamp=$(date -u +%y%m%d-%H%M)"
           fi
 
           if [ -n "${{ inputs.version_suffix }}" ]; then
