@@ -26,6 +26,8 @@ public class ResourceCreationTests
 
         Assert.Equal("mysql-adminer", adminerResource.Name);
 
+        UpdateResourceEndpoint(mysqlResource);
+
         var envs = await adminerResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -37,7 +39,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "server",
-                    Server = mysqlResource.Name,
+                    Server = $"{mysqlResource.Name}.dev.internal:{mysqlResource.PrimaryEndpoint.TargetPort}",
                     Password = await mysqlResource.PasswordParameter.GetValueAsync(default),
                     UserName = "root"
                 }
@@ -127,6 +129,9 @@ public class ResourceCreationTests
 
         Assert.Equal("mysql1-adminer", adminerContainer.Name);
 
+        UpdateResourceEndpoint(mysqlResource1);
+        UpdateResourceEndpoint(mysqlResource2);
+
         var envs = await adminerContainer.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -138,7 +143,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "server",
-                    Server = mysqlResource1.Name,
+                    Server = $"{mysqlResource1.Name}.dev.internal:{mysqlResource1.PrimaryEndpoint.TargetPort}",
                     Password = await mysqlResource1.PasswordParameter.GetValueAsync(default),
                     UserName = "root"
                 }
@@ -148,7 +153,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "server",
-                    Server = mysqlResource2.Name,
+                    Server = $"{mysqlResource2.Name}.dev.internal:{mysqlResource2.PrimaryEndpoint.TargetPort}",
                     Password = await mysqlResource2.PasswordParameter.GetValueAsync(default),
                     UserName = "root"
                 }
@@ -181,6 +186,8 @@ public class ResourceCreationTests
 
         Assert.Equal("dbgate", dbGateResource.Name);
 
+        UpdateResourceEndpoint(mysqlResource);
+
         var envs = await dbGateResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -193,7 +200,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_mysql", item.Key);
-                Assert.Equal(mysqlResource.Name, item.Value);
+                Assert.Equal($"{mysqlResource.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -299,6 +306,9 @@ public class ResourceCreationTests
 
         Assert.Equal("dbgate", dbGateResource.Name);
 
+        UpdateResourceEndpoint(mysqlResource1);
+        UpdateResourceEndpoint(mysqlResource2);
+
         var envs = await dbGateResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -311,7 +321,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_mysql1", item.Key);
-                Assert.Equal(mysqlResource1.Name, item.Value);
+                Assert.Equal($"{mysqlResource1.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -346,7 +356,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_mysql2", item.Key);
-                Assert.Equal(mysqlResource2.Name, item.Value);
+                Assert.Equal($"{mysqlResource2.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -390,6 +400,8 @@ public class ResourceCreationTests
 
         Assert.Equal("dbgate", dbGateResource.Name);
 
+        UpdateResourceEndpoint(mysqlResource);
+
         var envs = await dbGateResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -404,7 +416,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_mysql_db", item.Key);
-                Assert.Equal(mysqlResource.Name, item.Value);
+                Assert.Equal($"{mysqlResource.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -432,5 +444,85 @@ public class ResourceCreationTests
                 // Connection ID in the CONNECTIONS value should also be sanitized
                 Assert.Equal("mysql_db", item.Value);
             });
+    }
+
+    [Fact]
+    public async Task WithDbGateUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddMySql("mysql").WithDbGate();
+        AllocateEndpoint(server.Resource, "custom-alias", 13306);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbGateResource = Assert.Single(appModel.Resources.OfType<DbGateContainerResource>());
+        var envs = await dbGateResource.GetEnvironmentVariablesAsync();
+
+        Assert.Equal("custom-alias", envs["SERVER_mysql"]);
+        Assert.Equal("13306", envs["PORT_mysql"]);
+    }
+
+    [Fact]
+    public async Task WithAdminerUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddMySql("mysql").WithAdminer();
+        AllocateEndpoint(server.Resource, "custom-alias", 13306);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var adminerResource = Assert.Single(appModel.Resources.OfType<AdminerContainerResource>());
+        var envs = await adminerResource.GetEnvironmentVariablesAsync();
+
+        var servers = JsonSerializer.Deserialize<Dictionary<string, AdminerLoginServer>>(envs["ADMINER_SERVERS"]);
+        Assert.NotNull(servers);
+        Assert.Equal("custom-alias:13306", servers["mysql"].Server);
+    }
+
+    [Fact]
+    public async Task WithDbxUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddMySql("mysql").WithDbx();
+        AllocateEndpoint(server.Resource, "custom-alias", 13306);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbxResource = Assert.Single(appModel.Resources.OfType<DbxContainerResource>());
+        var connection = await GetDbxConnectionAsync(dbxResource, app.Services);
+
+        Assert.Equal("custom-alias", connection.GetProperty("host").GetString());
+        Assert.Equal(13306, connection.GetProperty("port").GetInt32());
+    }
+
+    static void UpdateResourceEndpoint(IResourceWithEndpoints resource)
+        => AllocateEndpoint(resource, $"{resource.Name}.dev.internal", resource.GetEndpoint("tcp").EndpointAnnotation.TargetPort!.Value);
+
+    static void AllocateEndpoint(IResourceWithEndpoints resource, string containerHost, int containerPort)
+    {
+        var endpoint = resource.GetEndpoint("tcp").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 50000);
+        var ae = new AllocatedEndpoint(endpoint, containerHost, containerPort, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ae);
+    }
+
+    static async Task<JsonElement> GetDbxConnectionAsync(DbxContainerResource dbx, IServiceProvider services)
+    {
+        await dbx.GetEnvironmentVariablesAsync();
+
+        var annotation = Assert.Single(dbx.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+        var files = await annotation.Callback(new ContainerFileSystemCallbackContext
+        {
+            Services = services,
+            Model = dbx
+        }, TestContext.Current.CancellationToken);
+        var file = Assert.IsType<ContainerFile>(Assert.Single(files, file => file.Name == "connections.json"));
+        Assert.NotNull(file.Contents);
+
+        using var document = JsonDocument.Parse(file.Contents);
+        return Assert.Single(document.RootElement.EnumerateArray()).Clone();
     }
 }

@@ -305,7 +305,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_postgres1", item.Key);
-                Assert.Equal(postgresResource1.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             item =>
             {
@@ -336,7 +336,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_postgres2", item.Key);
-                Assert.Equal(postgresResource2.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             item =>
             {
@@ -397,7 +397,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_sqlserver1", item.Key);
-                Assert.Equal(sqlserverResource1.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             async item =>
             {
@@ -411,11 +411,10 @@ public class AddDbGateTests
                 var password = await ((IValueProvider)sqlserverResource1.PasswordParameter).GetValueAsync(default)!;
                 Assert.Equal(password, item.Value);
             },
-            async item =>
+            item =>
             {
                 Assert.Equal("PORT_sqlserver1", item.Key);
-                var port = await ((IValueProvider)sqlserverResource1.Port).GetValueAsync(default)!;
-                Assert.Equal(port, item.Value);
+                Assert.Equal(sqlserverResource1.PrimaryEndpoint.TargetPort.ToString(), item.Value);
             },
             item =>
             {
@@ -430,7 +429,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_sqlserver2", item.Key);
-                Assert.Equal(sqlserverResource2.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             async item =>
             {
@@ -444,11 +443,10 @@ public class AddDbGateTests
                 var password = await ((IValueProvider)sqlserverResource2.PasswordParameter).GetValueAsync(default)!;
                 Assert.Equal(password, item.Value);
             },
-            async item =>
+            item =>
             {
                 Assert.Equal("PORT_sqlserver2", item.Key);
-                var port = await ((IValueProvider)sqlserverResource2.Port).GetValueAsync(default);
-                Assert.Equal(port!, item.Value);
+                Assert.Equal(sqlserverResource2.PrimaryEndpoint.TargetPort.ToString(), item.Value);
             },
             item =>
             {
@@ -463,7 +461,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_mysql1", item.Key);
-                Assert.Equal(mysqlResource1.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             item =>
             {
@@ -494,7 +492,7 @@ public class AddDbGateTests
             item =>
             {
                 Assert.Equal("SERVER_mysql2", item.Key);
-                Assert.Equal(mysqlResource2.Name, item.Value);
+                Assert.Equal("TEST.HOST", item.Value);
             },
             item =>
             {

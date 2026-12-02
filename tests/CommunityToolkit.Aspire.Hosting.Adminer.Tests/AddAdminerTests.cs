@@ -179,6 +179,11 @@ public class AddAdminerTests
 
         Assert.Equal("postgres1-adminer", adminerContainerResource.Name);
 
+        foreach (var resource in new IResourceWithEndpoints[] { postgresResource1, postgresResource2, sqlserverResource1, sqlserverResource2, mysqlResource1, mysqlResource2 })
+        {
+            UpdateResourceEndpoint(resource);
+        }
+
         var envs = await adminerContainerResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -190,7 +195,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "pgsql",
-                    Server = postgresResource1.Name,
+                    Server = $"TEST.HOST:{postgresResource1.PrimaryEndpoint.TargetPort}",
                     Password = await postgresResource1.PasswordParameter.GetValueAsync(default),
                     UserName = postgresResource1.UserNameParameter switch {
                         null => "postgres",
@@ -203,7 +208,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "pgsql",
-                    Server = postgresResource2.Name,
+                    Server = $"TEST.HOST:{postgresResource2.PrimaryEndpoint.TargetPort}",
                     Password = await postgresResource2.PasswordParameter.GetValueAsync(default),
                     UserName = postgresResource2.UserNameParameter switch {
                         null => "postgres",
@@ -216,7 +221,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "mssql",
-                    Server = sqlserverResource1.Name,
+                    Server = $"TEST.HOST:{sqlserverResource1.PrimaryEndpoint.TargetPort}",
                     Password = await sqlserverResource1.PasswordParameter.GetValueAsync(default),
                     UserName = "sa"
                 }
@@ -226,7 +231,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "mssql",
-                    Server = sqlserverResource2.Name,
+                    Server = $"TEST.HOST:{sqlserverResource2.PrimaryEndpoint.TargetPort}",
                     Password = await sqlserverResource2.PasswordParameter.GetValueAsync(default),
                     UserName = "sa"
                 }
@@ -236,7 +241,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "server",
-                    Server = mysqlResource1.Name,
+                    Server = $"TEST.HOST:{mysqlResource1.PrimaryEndpoint.TargetPort}",
                     Password = await mysqlResource1.PasswordParameter.GetValueAsync(default),
                     UserName = "root"
                 }
@@ -246,7 +251,7 @@ public class AddAdminerTests
                 new AdminerLoginServer
                 {
                     Driver = "server",
-                    Server = mysqlResource2.Name,
+                    Server = $"TEST.HOST:{mysqlResource2.PrimaryEndpoint.TargetPort}",
                     Password = await mysqlResource2.PasswordParameter.GetValueAsync(default),
                     UserName = "root"
                 }
@@ -257,6 +262,14 @@ public class AddAdminerTests
         var item = Assert.Single(envs);
         Assert.Equal("ADMINER_SERVERS", item.Key);
         Assert.Equal(envValue, item.Value);
+
+        static void UpdateResourceEndpoint(IResourceWithEndpoints resource)
+        {
+            var endpoint = resource.GetEndpoint("tcp").EndpointAnnotation;
+            endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 50000);
+            var ae = new AllocatedEndpoint(endpoint, "TEST.HOST", endpoint.TargetPort!.Value, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+            endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ae);
+        }
     }
 
     [Fact]
