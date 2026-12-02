@@ -35,7 +35,22 @@ Each vLLM server serves one base model. Call `AddModel` once per server; to serv
 
 vLLM exposes an OpenAI-compatible API at `{endpoint}/v1`. The server's health check uses vLLM's `/health` endpoint. That endpoint returns `200` only after the model has loaded, so resources that call `WaitFor(model)` wait for the parent server to become healthy.
 
-The model resource's connection string has the form `Endpoint=http://host:port;Model=Qwen/Qwen3-0.6B`. If `.WithServedModelName("qwen")` is configured on the server, `Model` contains the served alias instead. Use the `CommunityToolkit.Aspire.VLLM` client integration to consume the model resource as an `IChatClient`. A direct server reference supplies only `Endpoint` and requires the client to configure a model separately.
+The model resource's connection string has the form `Endpoint=http://host:port;Model=Qwen/Qwen3-0.6B`. If `.WithServedModelName("qwen")` is configured on the server, `Model` contains the served alias instead. Use the `CommunityToolkit.Aspire.VLLM` client integration to consume the model resource as an `IChatClient` or `IEmbeddingGenerator`. A direct server reference supplies only `Endpoint` and requires the client to configure a model separately.
+
+### Embedding models
+
+To serve an embedding model, add a separate vLLM server for it and consume the model resource with the client integration's `AddEmbeddingGenerator`. vLLM usually detects embedding models automatically. If it doesn't, start the server in pooling mode with `.WithArgs("--runner", "pooling")`:
+
+```csharp
+var embeddings = builder.AddVLLM("vllm-embeddings")
+    .WithGPUSupport()
+    .WithArgs("--runner", "pooling")
+    .AddModel(name: "embeddings", model: "Qwen/Qwen3-Embedding-0.6B");
+
+builder.AddProject<Projects.MyApi>("api")
+    .WithReference(embeddings)
+    .WaitFor(embeddings);
+```
 
 vLLM's engine processes communicate through shared memory, so the container starts with `--shm-size 8g`. The container runtime's default `/dev/shm` is too small for the engine to start. To override the size, call `WithContainerRuntimeArgs("--shm-size", "16g")`. For multi-GPU tensor parallelism, `WithContainerRuntimeArgs("--ipc", "host")` is an alternative.
 

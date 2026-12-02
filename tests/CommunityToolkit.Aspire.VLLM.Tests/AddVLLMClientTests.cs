@@ -3,6 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
 
 namespace CommunityToolkit.Aspire.VLLM.Tests;
 
@@ -11,6 +14,7 @@ public class AddVLLMClientTests
     private const string ConnectionName = "vllm";
     private const string Endpoint = "http://localhost:8000";
     private const string Model = "Qwen/Qwen3-0.6B";
+    private const string EmbeddingModel = "Qwen/Qwen3-Embedding-0.6B";
 
     [Fact]
     public void AddChatClientRegistersResolvableChatClient()
@@ -301,6 +305,113 @@ public class AddVLLMClientTests
         Assert.Throws<InvalidOperationException>(() => clientBuilder.AddKeyedChatClient());
     }
 
+    [Fact]
+    public void AddEmbeddingGeneratorAppendsV1AndUsesServedModel()
+    {
+        var builder = CreateBuilder(connectionString: $"{Endpoint};Model={EmbeddingModel}");
+        builder.AddVLLMClient(ConnectionName).AddEmbeddingGenerator();
+
+        using var host = builder.Build();
+        var generator = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
+        var metadata = generator.GetService<EmbeddingGeneratorMetadata>();
+
+        Assert.NotNull(generator.GetService<OpenTelemetryEmbeddingGenerator<string, Embedding<float>>>());
+        Assert.NotNull(metadata);
+        Assert.Equal($"{Endpoint}/v1", metadata.ProviderUri!.AbsoluteUri.TrimEnd('/'));
+        Assert.Equal(EmbeddingModel, metadata.DefaultModelId);
+    }
+
+    [Fact]
+    public void AddEmbeddingGeneratorModelIdOverridesSettings()
+    {
+        var builder = CreateBuilder(connectionString: $"{Endpoint};Model=from-connection");
+        builder.AddVLLMClient(ConnectionName, s =>
+        {
+            s.Model = "from-settings";
+            s.DisableTracing = true;
+        }).AddEmbeddingGenerator("from-argument");
+
+        using var host = builder.Build();
+        var generator = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
+
+        Assert.Null(generator.GetService<OpenTelemetryEmbeddingGenerator<string, Embedding<float>>>());
+        Assert.Equal("from-argument", generator.GetService<EmbeddingGeneratorMetadata>()?.DefaultModelId);
+    }
+
+    [Fact]
+    public void AddEmbeddingGeneratorWithoutModelThrowsOnResolve()
+    {
+        var builder = CreateBuilder();
+        builder.AddVLLMClient(ConnectionName).AddEmbeddingGenerator();
+
+        using var host = builder.Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>());
+        Assert.Contains("AddEmbeddingGenerator(modelId)", exception.Message);
+    }
+
+    [Fact]
+    public void AddKeyedEmbeddingGeneratorRegistersKeyedGenerator()
+    {
+        var builder = CreateBuilder(connectionString: $"{Endpoint};Model={EmbeddingModel}");
+        builder.AddKeyedVLLMClient("embeddings", ConnectionName).AddKeyedEmbeddingGenerator();
+
+        using var host = builder.Build();
+        var generator = host.Services.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>("embeddings");
+
+        Assert.Equal(EmbeddingModel, generator.GetService<EmbeddingGeneratorMetadata>()?.DefaultModelId);
+        Assert.Null(host.Services.GetService<IEmbeddingGenerator<string, Embedding<float>>>());
+    }
+
+    [Fact]
+    public void AddKeyedEmbeddingGeneratorOnNonKeyedClientThrows()
+    {
+        var builder = CreateBuilder();
+        var clientBuilder = builder.AddVLLMClient(ConnectionName, s => s.Model = EmbeddingModel);
+
+        Assert.Throws<InvalidOperationException>(() => clientBuilder.AddKeyedEmbeddingGenerator());
+    }
+
+    [Fact]
+    public void ChatClientAndEmbeddingGeneratorCanUseDifferentConnections()
+    {
+        var builder = CreateBuilder(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:embeddings"] = $"Endpoint=http://localhost:8001;Model={EmbeddingModel}",
+        }, connectionString: $"{Endpoint};Model={Model}");
+        builder.AddVLLMClient(ConnectionName).AddChatClient();
+        builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
+
+        using var host = builder.Build();
+
+        Assert.Equal(Model, host.Services.GetRequiredService<IChatClient>().GetService<ChatClientMetadata>()?.DefaultModelId);
+        var metadata = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<EmbeddingGeneratorMetadata>();
+        Assert.Equal(EmbeddingModel, metadata?.DefaultModelId);
+        Assert.Equal("http://localhost:8001/v1", metadata?.ProviderUri?.AbsoluteUri.TrimEnd('/'));
+    }
+
+    [Fact]
+    public async Task AddEmbeddingGeneratorCallsVLLMEmbeddingsEndpoint()
+    {
+        using var server = new StubEmbeddingsServer();
+        var builder = CreateBuilder(connectionString: $"{server.Endpoint};Model={EmbeddingModel}");
+        builder.AddVLLMClient(ConnectionName, s => s.DisableTracing = true).AddEmbeddingGenerator();
+
+        using var host = builder.Build();
+        var generator = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>();
+
+        var embeddings = await generator.GenerateAsync(["hello"], cancellationToken: TestContext.Current.CancellationToken);
+
+        var embedding = Assert.Single(embeddings);
+        Assert.Equal([0.25f, -0.5f, 1f], embedding.Vector.ToArray());
+        var request = await server.Request;
+        Assert.Equal("/v1/embeddings", request.Path);
+        Assert.Equal($"Bearer {VLLMClientSettings.PlaceholderApiKey}", request.Authorization);
+        using var body = JsonDocument.Parse(request.Body);
+        Assert.Equal(EmbeddingModel, body.RootElement.GetProperty("model").GetString());
+    }
+
     private static HostApplicationBuilder CreateBuilder(
         Dictionary<string, string?>? config = null,
         string? connectionString = Endpoint)
@@ -323,6 +434,58 @@ public class AddVLLMClientTests
     private static void ConfigureHealthCheckHandler(HostApplicationBuilder builder) =>
         builder.Services.AddHttpClient($"{ConnectionName}_vllm_healthcheck")
             .ConfigurePrimaryHttpMessageHandler(() => new HealthCheckHandler());
+
+    private sealed record CapturedRequest(string Path, string? Authorization, string Body);
+
+    private sealed class StubEmbeddingsServer : IDisposable
+    {
+        private readonly HttpListener _listener = new();
+        private readonly TaskCompletionSource<CapturedRequest> _request = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public StubEmbeddingsServer()
+        {
+            var port = GetFreePort();
+            Endpoint = $"http://localhost:{port}";
+            _listener.Prefixes.Add($"{Endpoint}/");
+            _listener.Start();
+            _ = HandleAsync();
+        }
+
+        public string Endpoint { get; }
+
+        public Task<CapturedRequest> Request => _request.Task;
+
+        public void Dispose() => _listener.Close();
+
+        private async Task HandleAsync()
+        {
+            try
+            {
+                var context = await _listener.GetContextAsync();
+                using var reader = new StreamReader(context.Request.InputStream);
+                var body = await reader.ReadToEndAsync();
+                _request.TrySetResult(new(context.Request.Url!.AbsolutePath, context.Request.Headers["Authorization"], body));
+
+                var response = Encoding.UTF8.GetBytes(
+                    $$$"""{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.25,-0.5,1.0]}],"model":"{{{EmbeddingModel}}}","usage":{"prompt_tokens":1,"total_tokens":1}}""");
+                context.Response.ContentType = "application/json";
+                context.Response.ContentLength64 = response.Length;
+                await context.Response.OutputStream.WriteAsync(response);
+                context.Response.Close();
+            }
+            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException)
+            {
+                _request.TrySetException(ex);
+            }
+        }
+
+        private static int GetFreePort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+    }
 
     private sealed class HealthCheckHandler : HttpMessageHandler
     {

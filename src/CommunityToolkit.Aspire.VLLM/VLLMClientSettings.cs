@@ -24,7 +24,7 @@ public sealed class VLLMClientSettings
     public string? Key { get; set; }
 
     /// <summary>
-    /// Gets or sets the served model name to use for chat requests.
+    /// Gets or sets the served model name to use for chat and embedding requests.
     /// </summary>
     /// <remarks>A configured value takes precedence over the model in the connection string.</remarks>
     public string? Model { get; set; }
