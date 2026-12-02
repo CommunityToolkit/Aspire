@@ -48,6 +48,10 @@ updates:
 - directories:
   - "**/*"
   groups:
+    nx:
+      patterns:
+      - "nx"
+      - "@nx/*"
     vitest: # Must precede dependencies-by-name; Dependabot uses the first matching group.
       patterns:
       - "vitest"
