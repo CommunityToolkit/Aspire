@@ -13,10 +13,10 @@
     "dev": "vp run website#dev"
   },
   "devDependencies": {
-    "vite-plus": "1.3.0"
+    "vite-plus": "1.5.1"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
   },
   "engines": {
     "node": ">=22.18.0"
