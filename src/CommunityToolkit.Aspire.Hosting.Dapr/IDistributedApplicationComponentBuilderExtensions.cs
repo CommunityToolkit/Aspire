@@ -69,12 +69,6 @@ public static class IDistributedApplicationResourceBuilderExtensions
 
         var sidecar = new DaprSidecarResource($"{builder.Resource.Name}-dapr");
 
-        builder.ApplicationBuilder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
-            sidecar.HealthCheckKey,
-            _ => new DaprSidecarHealthCheck(sidecar),
-            failureStatus: HealthStatus.Unhealthy,
-            tags: null));
-
         var sidecarBuilder = builder.ApplicationBuilder.AddResource(sidecar)
                                                        .WithIconName("Cube")
                                                        .WithInitialState(new()
@@ -88,6 +82,14 @@ public static class IDistributedApplicationResourceBuilderExtensions
 
         configureSidecar(sidecarBuilder);
 
+        if (sidecar.Annotations.OfType<DaprSidecarOptionsAnnotation>().LastOrDefault()?.Options.UnixDomainSocket is null)
+        {
+            builder.ApplicationBuilder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+                sidecar.HealthCheckKey,
+                _ => new DaprSidecarHealthCheck(sidecar),
+                failureStatus: HealthStatus.Unhealthy,
+                tags: null));
+        }
 
         return builder.WithAnnotation(new DaprSidecarAnnotation(sidecarBuilder.Resource));
     }

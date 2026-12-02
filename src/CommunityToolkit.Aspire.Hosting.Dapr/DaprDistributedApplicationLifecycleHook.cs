@@ -305,12 +305,14 @@ internal sealed class DaprDistributedApplicationLifecycleHook(
             // The CLI is an artifact of a local run, so it should not be published...
             daprCli.Annotations.Add(ManifestPublishingCallbackAnnotation.Ignore);
 
-            // Report the sidecar as healthy only once the Dapr runtime is ready, so that consumers
-            // can wait for components and the app channel to be initialized.
+            // The health check probes Dapr's HTTP endpoint over TCP; Unix socket mode doesn't expose it.
             if (daprSidecar is DaprSidecarResource sidecarResource)
             {
                 sidecarResource.CliResource = daprCli;
-                daprCli.Annotations.Add(new HealthCheckAnnotation(sidecarResource.HealthCheckKey));
+                if (sidecarOptions?.UnixDomainSocket is null)
+                {
+                    daprCli.Annotations.Add(new HealthCheckAnnotation(sidecarResource.HealthCheckKey));
+                }
             }
 
             // https://github.com/CommunityToolkit/Aspire/issues/507

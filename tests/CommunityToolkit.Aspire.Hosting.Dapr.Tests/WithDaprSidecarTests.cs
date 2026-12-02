@@ -61,6 +61,24 @@ public class WithDaprSidecarTests
     }
 
     [Fact]
+    public void UnixDomainSocketSidecarDoesNotRegisterTcpHealthCheck()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+#pragma warning disable ASPIREDOTNETPROJECT001
+        builder.AddDotnetProject("test", new Projects.CommunityToolkit_Aspire_Hosting_Dapr_ServiceA().ProjectPath)
+#pragma warning restore ASPIREDOTNETPROJECT001
+            .WithDaprSidecar(new DaprSidecarOptions { UnixDomainSocket = "dapr.sock" });
+
+        var sidecar = Assert.Single(builder.Resources.OfType<DaprSidecarResource>());
+
+        using var services = builder.Services.BuildServiceProvider();
+        var registrations = services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+
+        Assert.DoesNotContain(registrations, registration => registration.Name == sidecar.HealthCheckKey);
+    }
+
+    [Fact]
     public void OptionsCanBeConfiguredOnSidecar()
     {
         var builder = DistributedApplication.CreateBuilder();
