@@ -6,6 +6,15 @@
 
 [Learn more about this workspace setup and its capabilities](https://nx.dev/getting-started/tutorials/react-monorepo-tutorial?utm_source=nx_project&amp;utm_medium=readme&amp;utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
 
+## Updating dependencies
+
+Update `nx` and all `@nx/*` packages together to the same exact version. Nx
+plugins declare exact peer dependencies on one another, so independent updates
+can prevent `npm install` from resolving the workspace.
+
+Keep `@eslint/js` and `eslint` on the same major version. This example uses
+ESLint 9 because its React lint plugins do not yet support ESLint 10.
+
 ## Run tasks
 
 To run the dev server for your app, use:
