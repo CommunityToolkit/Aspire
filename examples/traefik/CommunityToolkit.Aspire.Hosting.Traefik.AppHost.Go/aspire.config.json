@@ -1,0 +1,12 @@
+{
+  "appHost": {
+    "path": "apphost.go",
+    "language": "go"
+  },
+  "sdk": {
+    "version": "17.0.0"
+  },
+  "packages": {
+    "CommunityToolkit.Aspire.Hosting.Traefik": "../../../src/CommunityToolkit.Aspire.Hosting.Traefik/CommunityToolkit.Aspire.Hosting.Traefik.csproj"
+  }
+}
