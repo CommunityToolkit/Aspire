@@ -106,6 +106,7 @@ For the model name, a value passed to `AddChatClient(modelId)` or `AddEmbeddingG
 | `Model` | Served model name (`--served-model-name`) to target. |
 | `DisableHealthChecks` | Disables the `/health` health check. |
 | `HealthCheckTimeout` | Health check timeout, in milliseconds. |
+| `NetworkTimeout` | Timeout for each request to the vLLM server, for example `00:05:00`. Defaults to the OpenAI client's 100 seconds. Raise it for slow models, CPU inference, or servers that scale to zero. |
 | `DisableTracing` | Disables OpenTelemetry tracing of chat and embedding calls. |
 | `EnableSensitiveTelemetryData` | Includes prompts, completions, and embedding inputs in telemetry. Disabled by default. |
 
