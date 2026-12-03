@@ -676,11 +676,16 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
     /// </remarks>
     private sealed class RouterNameComparer : IEqualityComparer<string>
     {
+        /// <summary>
+        /// Gets the shared instance of the comparer.
+        /// </summary>
         public static RouterNameComparer Instance { get; } = new();
 
+        /// <inheritdoc />
         public bool Equals(string? x, string? y) =>
             ReferenceEquals(x, y) || (x is not null && y is not null && TraefikNames.ToEnvironmentName(x) == TraefikNames.ToEnvironmentName(y));
 
+        /// <inheritdoc />
         public int GetHashCode(string obj) => TraefikNames.ToEnvironmentName(obj).GetHashCode(StringComparison.Ordinal);
     }
 }

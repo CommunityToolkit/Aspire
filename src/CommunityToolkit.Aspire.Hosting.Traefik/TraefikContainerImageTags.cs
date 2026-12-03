@@ -3,6 +3,9 @@
 
 namespace CommunityToolkit.Aspire.Hosting.Traefik;
 
+/// <summary>
+/// The default container image of Traefik.
+/// </summary>
 internal static class TraefikContainerImageTags
 {
     /// <remarks>docker.io</remarks>

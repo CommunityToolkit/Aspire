@@ -112,9 +112,11 @@ internal static class TraefikUrls
     /// </remarks>
     private sealed class SecureCondition(TraefikResource traefik, TraefikRouteOptions options, bool isPublishMode) : IValueProvider, IManifestExpressionProvider
     {
+        /// <inheritdoc />
         public string ValueExpression =>
             $"traefik-https.{traefik.Name}.{options.EntryPoint ?? "default"}.{(isPublishMode ? options.CertResolver ?? "none" : "none")}.{(isPublishMode ? "publish" : "run")}";
 
+        /// <inheritdoc />
         public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
             ValueTask.FromResult<string?>(IsSecure(traefik, options, isPublishMode).ToString());
     }
@@ -131,9 +133,11 @@ internal static class TraefikUrls
     /// </remarks>
     private sealed class PublishPortCondition(TraefikResource traefik, TraefikRouteOptions options, int? port) : IValueProvider, IManifestExpressionProvider
     {
+        /// <inheritdoc />
         public string ValueExpression =>
             $"traefik-port.{traefik.Name}.{options.EntryPoint ?? "default"}.{(port is { } value ? value.ToString(CultureInfo.InvariantCulture) : "standard")}";
 
+        /// <inheritdoc />
         public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
         {
             var currentPort = GetNonStandardPublishPort(traefik, options);
@@ -159,13 +163,17 @@ internal static class TraefikUrls
     /// </remarks>
     private sealed class HostPort(TraefikResource traefik, TraefikRouteOptions options) : IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
+        /// <inheritdoc />
         public string ValueExpression => GetPort().ValueExpression;
 
+        /// <inheritdoc />
         public IEnumerable<object> References => [traefik];
 
+        /// <inheritdoc />
         public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
             GetPort().GetValueAsync(cancellationToken);
 
+        /// <inheritdoc />
         public ValueTask<string?> GetValueAsync(ValueProviderContext context, CancellationToken cancellationToken = default) =>
             ((IValueProvider)GetPort()).GetValueAsync(context, cancellationToken);
 

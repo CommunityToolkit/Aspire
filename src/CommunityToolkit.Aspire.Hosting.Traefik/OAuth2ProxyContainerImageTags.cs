@@ -3,6 +3,9 @@
 
 namespace CommunityToolkit.Aspire.Hosting.Traefik;
 
+/// <summary>
+/// The default container image of oauth2-proxy, which forward-authentication middlewares run between Traefik and an OpenID Connect provider.
+/// </summary>
 internal static class OAuth2ProxyContainerImageTags
 {
     /// <remarks>quay.io</remarks>

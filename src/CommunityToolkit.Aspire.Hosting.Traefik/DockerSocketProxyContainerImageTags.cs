@@ -3,6 +3,9 @@
 
 namespace CommunityToolkit.Aspire.Hosting.Traefik;
 
+/// <summary>
+/// The default container image of the Docker socket proxy, through which a published Traefik reads the Docker API.
+/// </summary>
 internal static class DockerSocketProxyContainerImageTags
 {
     /// <remarks>docker.io</remarks>
