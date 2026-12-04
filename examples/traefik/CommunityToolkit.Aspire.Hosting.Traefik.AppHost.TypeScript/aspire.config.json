@@ -1,0 +1,21 @@
+{
+  "appHost": {
+    "path": "apphost.mts",
+    "language": "typescript/nodejs"
+  },
+  "sdk": {
+    "version": "17.0.0"
+  },
+  "profiles": {
+    "https": {
+      "applicationUrl": "https://localhost:29761;http://localhost:28971",
+      "environmentVariables": {
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:10961",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "https://localhost:13361"
+      }
+    }
+  },
+  "packages": {
+    "CommunityToolkit.Aspire.Hosting.Traefik": "../../../src/CommunityToolkit.Aspire.Hosting.Traefik/CommunityToolkit.Aspire.Hosting.Traefik.csproj"
+  }
+}

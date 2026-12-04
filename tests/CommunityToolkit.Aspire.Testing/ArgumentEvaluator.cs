@@ -8,10 +8,13 @@ namespace CommunityToolkit.Aspire.Testing;
 
 public static class ArgumentEvaluator
 {
-    public static async ValueTask<List<string>> GetArgumentListAsync(this IResource resource, IServiceProvider? serviceProvider = null)
+    public static ValueTask<List<string>> GetArgumentListAsync(this IResource resource, IServiceProvider? serviceProvider = null)
+        => GetArgumentListAsync(resource, DistributedApplicationOperation.Run, serviceProvider);
+
+    public static async ValueTask<List<string>> GetArgumentListAsync(this IResource resource, DistributedApplicationOperation operation, IServiceProvider? serviceProvider = null)
     {
         var executionContext = new DistributedApplicationExecutionContext(
-            new DistributedApplicationExecutionContextOptions(DistributedApplicationOperation.Run)
+            new DistributedApplicationExecutionContextOptions(operation)
             {
                 Services = serviceProvider,
             });
