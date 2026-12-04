@@ -173,6 +173,70 @@ public class AddVLLMClientTests
     }
 
     [Fact]
+    public void AddVLLMClientBindsNetworkTimeoutFromConfiguration()
+    {
+        var builder = CreateBuilder(new Dictionary<string, string?>
+        {
+            [$"Aspire:VLLM:{ConnectionName}:NetworkTimeout"] = "00:05:00",
+        });
+
+        var clientBuilder = builder.AddVLLMClient(ConnectionName);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), clientBuilder.Settings.NetworkTimeout);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NetworkTimeoutAppliesToChatAndEmbeddingRequests(bool embeddings)
+    {
+        // A server that accepts connections but never responds. Without the setting, each attempt waits 100 seconds.
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var accepted = new List<System.Net.Sockets.TcpClient>();
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                try { accepted.Add(await listener.AcceptTcpClientAsync()); }
+                catch { return; }
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var builder = CreateBuilder(connectionString: $"http://127.0.0.1:{port}");
+        var clientBuilder = builder.AddVLLMClient(ConnectionName, s =>
+        {
+            s.Model = Model;
+            s.DisableTracing = true;
+            s.NetworkTimeout = TimeSpan.FromMilliseconds(200);
+        });
+        if (embeddings)
+        {
+            clientBuilder.AddEmbeddingGenerator();
+        }
+        else
+        {
+            clientBuilder.AddChatClient();
+        }
+
+        using var host = builder.Build();
+        Func<Task> request = embeddings
+            ? () => host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GenerateAsync(["hi"], cancellationToken: TestContext.Current.CancellationToken)
+            : () => host.Services.GetRequiredService<IChatClient>().GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var exception = await Assert.ThrowsAnyAsync<Exception>(request);
+        stopwatch.Stop();
+
+        Assert.Contains("timeout", exception.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(60), $"Request took {stopwatch.Elapsed}.");
+
+        listener.Stop();
+        accepted.ForEach(c => c.Dispose());
+    }
+
+    [Fact]
     public void AddVLLMClientConfigureCallbackOverridesConfiguration()
     {
         var builder = CreateBuilder(new Dictionary<string, string?>
@@ -380,8 +444,8 @@ public class AddVLLMClientTests
         {
             ["ConnectionStrings:embeddings"] = $"Endpoint=http://localhost:8001;Model={EmbeddingModel}",
         }, connectionString: $"{Endpoint};Model={Model}");
-        builder.AddVLLMClient(ConnectionName).AddChatClient();
-        builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
+        builder.AddKeyedVLLMClient(ConnectionName).AddChatClient();
+        builder.AddKeyedVLLMClient("embeddings").AddEmbeddingGenerator();
 
         using var host = builder.Build();
 
@@ -389,6 +453,9 @@ public class AddVLLMClientTests
         var metadata = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<EmbeddingGeneratorMetadata>();
         Assert.Equal(EmbeddingModel, metadata?.DefaultModelId);
         Assert.Equal("http://localhost:8001/v1", metadata?.ProviderUri?.AbsoluteUri.TrimEnd('/'));
+
+        var healthChecks = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Equal(2, healthChecks.Count);
     }
 
     [Fact]

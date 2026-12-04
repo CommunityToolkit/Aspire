@@ -50,11 +50,11 @@ builder.AddVLLMClient("embeddings")
     .AddEmbeddingGenerator();
 ```
 
-Each vLLM server serves one model, so chat and embeddings typically use separate connections:
+Each vLLM server serves one model, so chat and embeddings typically use separate connections. Use `AddKeyedVLLMClient` for each connection so each server gets its own health check. Unkeyed `AddVLLMClient` calls share the `VLLM` health check name, so only the first server would be checked. `AddChatClient` and `AddEmbeddingGenerator` still register unkeyed `IChatClient` and `IEmbeddingGenerator` services:
 
 ```csharp
-builder.AddVLLMClient("chat").AddChatClient();
-builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
+builder.AddKeyedVLLMClient("chat").AddChatClient();
+builder.AddKeyedVLLMClient("embeddings").AddEmbeddingGenerator();
 ```
 
 ## Configuration
@@ -106,6 +106,7 @@ For the model name, a value passed to `AddChatClient(modelId)` or `AddEmbeddingG
 | `Model` | Served model name (`--served-model-name`) to target. |
 | `DisableHealthChecks` | Disables the `/health` health check. |
 | `HealthCheckTimeout` | Health check timeout, in milliseconds. |
+| `NetworkTimeout` | Timeout for each request to the vLLM server, for example `00:05:00`. Defaults to the OpenAI client's 100 seconds. Raise it for slow models, CPU inference, or servers that scale to zero. |
 | `DisableTracing` | Disables OpenTelemetry tracing of chat and embedding calls. |
 | `EnableSensitiveTelemetryData` | Includes prompts, completions, and embedding inputs in telemetry. Disabled by default. |
 
