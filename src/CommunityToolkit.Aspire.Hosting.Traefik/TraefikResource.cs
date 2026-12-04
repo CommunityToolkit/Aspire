@@ -244,8 +244,11 @@ public class TraefikResource(string name) : ContainerResource(name), IResourceWi
             // machine on public ports 80/443 under a public DNS name. Run mode therefore still terminates TLS on
             // `websecure`, but with the Aspire HTTPS certificate (the developer certificate) as Traefik's default
             // certificate and no resolver; see TraefikDynamicConfiguration.TlsFileContent.
+            // When published, HTTP routers leave TLS to the entry point: a `tls` section on a router replaces the entry
+            // point's whole section, so the router would lose the domains of WithTlsDomain and request its own certificate.
+            // https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/#http-tls
             var resolver = isPublishMode ? ReferenceExpression.Create($"{defaultResolver.Name}") : null;
-            return new(ReferenceExpression.Create($"{WebSecureEntryPointName}"), Tls: true, resolver, Network: null, IsSecure: true);
+            return new(ReferenceExpression.Create($"{WebSecureEntryPointName}"), Tls: !isPublishMode, resolver, Network: null, IsSecure: true);
         }
 
         return new(ReferenceExpression.Create($"{WebEntryPointName}"), Tls: false, CertResolver: null, Network: null, IsSecure: false);

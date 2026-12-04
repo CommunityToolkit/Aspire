@@ -68,6 +68,24 @@ public partial class TraefikExampleTests(TraefikExampleFixture example) : IClass
         Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
     }
 
+    [Theory]
+    [InlineData("app", "/api/admin", false)]
+    [InlineData("app", "/api/me", false)]
+    [InlineData("app", "/api/ADMIN", false)]
+    [InlineData("app", "/api/v1/../admin", false)]
+    [InlineData("api", "/ADMIN", true)]
+    [InlineData("api", "/Me", true)]
+    public async Task ProtectedApiPathsHaveNoOpenAlias(string host, string path, bool https)
+    {
+        using var client = CreateClient();
+        var uri = new Uri(https ? Https(host, path) : Http(host, path), new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+
+        using var response = await client.GetAsync(uri);
+
+        // No route matches, so Traefik answers itself and the request never reaches the API.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task KeycloakProtectsRouteOverHttp()
     {

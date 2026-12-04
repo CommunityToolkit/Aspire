@@ -12,8 +12,13 @@ namespace CommunityToolkit.Aspire.Hosting.Traefik;
 /// The entry point the router listens on. Only an external Traefik at publish time can use a parameterized name;
 /// for the managed Traefik it is always a literal (see <see cref="TraefikRouteDefaults.EntryPointName"/>).
 /// </param>
-/// <param name="Tls">Whether the router enables TLS itself (<c>tls: {}</c> / <c>tls=true</c>).</param>
-/// <param name="CertResolver">The certificate resolver the router uses, if any.</param>
+/// <param name="Tls">
+/// Whether HTTP routers enable TLS themselves (<c>tls: {}</c> / <c>tls=true</c>), instead of inheriting it from the entry point.
+/// </param>
+/// <param name="CertResolver">
+/// The default certificate resolver, if any. HTTP routers only name it when <paramref name="Tls"/> is set. TCP routers
+/// don't inherit TLS from the entry point, so they always name it.
+/// </param>
 /// <param name="Network">The shared Docker network routed services must join (external Traefik only).</param>
 /// <param name="IsSecure">Whether clients reach the entry point over HTTPS. Used for public URLs.</param>
 internal sealed record TraefikRouteDefaults(ReferenceExpression EntryPoint, bool Tls, ReferenceExpression? CertResolver, string? Network, bool IsSecure)

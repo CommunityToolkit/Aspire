@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.Sockets;
+using CommunityToolkit.Aspire.Hosting.Traefik;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -159,11 +160,18 @@ builder.AddContainer("echo-udp", "traefik/whoamiudp", "v0.2.3")
 // A project backend, running on the host and reached from the Traefik container: api.<domain> over HTTPS, and
 // app.<domain> over plain HTTP.
 var api = builder.AddDotnetProject("api", new Projects.CommunityToolkit_Aspire_Hosting_Traefik_ApiService().ProjectPath)
-    .WithTraefikRoute(traefik, ReferenceExpression.Create($"api.{domain}"))
+    .WithTraefikRoute(traefik, route =>
+    {
+        // Open, except for the paths protected below. Traefik matches paths case-sensitively and ASP.NET Core doesn't,
+        // so without the exclusion /ADMIN would reach the API through this route, without authentication.
+        route.Host = ReferenceExpression.Create($"api.{domain}");
+        route.Rule = !TraefikRule.PathRegexp("(?i)^/(admin|me)(/|$)");
+        // The exclusion makes this rule longer than those of the sub-routes, which must still win.
+        route.Priority = 1;
+    })
     .WithTraefikRoute(traefik, route =>
     {
         // Sub-routes on the same host, each behind its own authentication; the rest of api.<domain> stays open.
-        // Traefik prefers the longer rule, so Host && PathPrefix wins over the bare Host route above.
         route.Host = ReferenceExpression.Create($"api.{domain}");
         route.PathPrefix = "/admin";
         route.RouterName = "api-admin";
@@ -197,9 +205,11 @@ var api = builder.AddDotnetProject("api", new Projects.CommunityToolkit_Aspire_H
     })
     .WithTraefikRoute(traefik, route =>
     {
-        // app.<domain>/api/... reaches the API without the prefix; Traefik passes it in X-Forwarded-Prefix.
+        // app.<domain>/api/ reaches the API without the prefix; Traefik passes it in X-Forwarded-Prefix. Only the open
+        // paths are listed: the whole prefix would also expose /admin and /me, without their authentication.
         route.Host = ReferenceExpression.Create($"app.{domain}");
         route.PathPrefix = "/api";
+        route.Rule = TraefikRule.Path("/api/") | TraefikRule.PathPrefix("/api/v1/");
         route.StripPathPrefix = true;
         route.RouterName = "api-stripped";
         route.EntryPoint = httpOnly;

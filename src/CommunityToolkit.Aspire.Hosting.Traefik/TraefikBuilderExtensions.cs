@@ -498,8 +498,9 @@ public static partial class TraefikBuilderExtensions
     /// the image is the default one; call <c>WithImageSHA256</c> to pin a replacement.
     /// </para>
     /// <para>
-    /// The proxy listens without authentication on the application's network, where other services could read the
-    /// container list too. It has no effect in run mode, where Traefik reads a file instead, or with
+    /// The proxy has no authentication, and the container details it serves include environment variables. It is
+    /// therefore only attached to an internal network named <c>&lt;name&gt;-socket-proxy</c>, which it shares with
+    /// Traefik, so other services can't reach it. It has no effect in run mode, where Traefik reads a file instead, or with
     /// <c>PublishAsExternal</c>, where Traefik isn't deployed.
     /// </para>
     /// </remarks>
@@ -540,6 +541,16 @@ public static partial class TraefikBuilderExtensions
             .WithEnvironment("CONTAINERS", "1")
             .WithEndpoint(targetPort: SocketProxyPort, scheme: "tcp", name: SocketProxyEndpointName);
 
+        // Anyone who reaches the proxy can inspect every container on the host, including its environment variables, so
+        // it is only attached to a network of its own, shared with Traefik.
+        var network = proxy.Resource.Name;
+        proxy.WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, service) =>
+        {
+            service.Networks.Clear();
+            service.Networks.Add(network);
+        }));
+        builder.WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, service) => service.Networks.Add(network)));
+
         resource.DockerSocketProxy = proxy.Resource;
         configure?.Invoke(proxy);
         PinDefaultSocketProxyImage(proxy.Resource);
@@ -551,12 +562,26 @@ public static partial class TraefikBuilderExtensions
 
         builder.WaitFor(proxy);
 
-        builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
         {
             // PublishAsExternal may be called after this method. Without the Traefik service, the proxy has no client.
             if (resource.PublishExternal is not null)
             {
                 proxy.ExcludeFromManifest();
+                return Task.CompletedTask;
+            }
+
+            // Networks are top-level entries of the compose file, like the config in AddTraefik. Only the environment
+            // that deploys the proxy needs it.
+            foreach (var environment in @event.Model.Resources.OfType<DockerComposeEnvironmentResource>())
+            {
+                builder.ApplicationBuilder.CreateResourceBuilder(environment).ConfigureComposeFile(file =>
+                {
+                    if (file.Services.Values.Any(service => service.Networks.Contains(network)))
+                    {
+                        file.AddNetwork(new Network { Name = network, Driver = "bridge", Internal = true });
+                    }
+                });
             }
 
             return Task.CompletedTask;

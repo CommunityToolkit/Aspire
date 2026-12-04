@@ -44,8 +44,6 @@
       traefik.http.routers.whoami.rule: "Host(`whoami.${DOMAIN}`)"
       traefik.http.routers.whoami.entrypoints: "websecure"
       traefik.http.routers.whoami.service: "whoami"
-      traefik.http.routers.whoami.tls: "true"
-      traefik.http.routers.whoami.tls.certresolver: "letsencrypt"
       traefik.http.services.whoami.loadbalancer.server.port: "80"
 networks:
   aspire:

@@ -19,8 +19,6 @@ namespace CommunityToolkit.Aspire.Hosting.Traefik;
 /// traefik.http.routers.api.rule: Host(`api.${DOMAIN}`)
 /// traefik.http.routers.api.entrypoints: websecure
 /// traefik.http.routers.api.service: api
-/// traefik.http.routers.api.tls: "true"
-/// traefik.http.routers.api.tls.certresolver: letsencrypt
 /// traefik.http.services.api.loadbalancer.server.port: "8080"
 /// </code>
 /// Docker Compose interpolates <c>${VAR}</c> in label values, which keeps parameter values in the generated
@@ -73,12 +71,9 @@ internal static class TraefikDockerLabels
             labels[$"{router}.tls"] = "true";
             labels[$"{router}.tls.certresolver"] = routeCertResolver;
         }
-        else if (route.Options.EntryPoint is null)
+        else if (route.Options.EntryPoint is null && defaults.Tls)
         {
-            if (defaults.Tls)
-            {
-                labels[$"{router}.tls"] = "true";
-            }
+            labels[$"{router}.tls"] = "true";
 
             if (defaults.CertResolver is { } certResolver)
             {

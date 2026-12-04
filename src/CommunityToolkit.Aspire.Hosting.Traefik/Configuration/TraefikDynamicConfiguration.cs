@@ -226,8 +226,6 @@ internal static class TraefikDynamicConfiguration
     ///       service: api@internal
     ///       middlewares:
     ///       - dashboard-auth
-    ///       tls:
-    ///         certResolver: letsencrypt
     ///   middlewares:
     ///     dashboard-auth:
     ///       basicAuth:
@@ -244,18 +242,12 @@ internal static class TraefikDynamicConfiguration
 
         if (traefik.DashboardHost is { } dashboardHost)
         {
-            var tls = defaults.Tls
-                ? new RouterTls
-                {
-                    CertResolver = defaults.CertResolver is { } certResolver ? TraefikDockerLabels.ToComposeExpression(composeService, certResolver) : null,
-                }
-                : null;
-
             http.Routers[traefik.DashboardRouterName] = BuildDashboardRouter(
                 traefik,
                 TraefikDockerLabels.ToComposeExpression(composeService, BuildHostRule(dashboardHost)),
                 TraefikDockerLabels.ToComposeExpression(composeService, defaults.EntryPoint),
-                tls);
+                // The entry point's TLS settings apply (see TraefikResource.GetRouteDefaults).
+                tls: null);
         }
 
         // Unlike run mode, only the middlewares Traefik itself uses: the routes' middlewares are labels on the routed
