@@ -169,12 +169,13 @@ public static class MySqlBuilderExtensions
             return;
         }
 
-        // DbGate assumes MySql is being accessed over a default Aspire container network and hardcodes the resource address
+        var endpoint = mySqlServer.PrimaryEndpoint;
+
         context.EnvironmentVariables.Add(label, name);
-        context.EnvironmentVariables.Add($"SERVER_{connectionId}", name);
+        context.EnvironmentVariables.Add($"SERVER_{connectionId}", endpoint.Property(EndpointProperty.Host));
         context.EnvironmentVariables.Add($"USER_{connectionId}", "root");
         context.EnvironmentVariables.Add($"PASSWORD_{connectionId}", mySqlServer.PasswordParameter);
-        context.EnvironmentVariables.Add($"PORT_{connectionId}", mySqlServer.PrimaryEndpoint.TargetPort!.ToString()!);
+        context.EnvironmentVariables.Add($"PORT_{connectionId}", endpoint.Property(EndpointProperty.Port));
         context.EnvironmentVariables.Add($"ENGINE_{connectionId}", "mysql@dbgate-plugin-mysql");
 
         if (context.EnvironmentVariables.GetValueOrDefault("CONNECTIONS") is string { Length: > 0 } connections)
@@ -199,7 +200,7 @@ public static class MySqlBuilderExtensions
              {
                  return new AdminerLoginServer
                  {
-                     Server = mysqlServer.Name,
+                     Server = await AdminerLoginServer.GetServerAddressAsync(mysqlServer.PrimaryEndpoint, context),
                      UserName = "root",
                      Password = await mysqlServer.PasswordParameter.GetValueAsync(context.CancellationToken),
                      Driver = "server" // driver for MySQL is called 'server'
@@ -237,8 +238,7 @@ public static class MySqlBuilderExtensions
                 Id = mySqlServerResource.Name,
                 Name = mySqlServerResource.Name,
                 DbType = DbxDatabaseType.Mysql,
-                Host = mySqlServerResource.Name,
-                Port = ushort.Parse(mySqlServerResource.PrimaryEndpoint.TargetPort!.Value.ToString()),
+                Endpoint = mySqlServerResource.PrimaryEndpoint,
                 Username = "root",
                 Password = await mySqlServerResource.PasswordParameter.GetValueAsync(context.CancellationToken) ?? string.Empty,
             }    

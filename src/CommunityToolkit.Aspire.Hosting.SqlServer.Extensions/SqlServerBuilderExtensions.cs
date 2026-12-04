@@ -209,13 +209,13 @@ public static class SqlServerBuilderExtensions
             return;
         }
 
-        // DbGate assumes SqlServer is being accessed over a default Aspire container network and hardcodes the resource address
-        // This will need to be refactored once updated service discovery APIs are available
+        var endpoint = sqlServerResource.PrimaryEndpoint;
+
         context.EnvironmentVariables.Add(label, sqlServerResource.Name);
-        context.EnvironmentVariables.Add($"SERVER_{connectionId}", sqlServerResource.Name);
+        context.EnvironmentVariables.Add($"SERVER_{connectionId}", endpoint.Property(EndpointProperty.Host));
         context.EnvironmentVariables.Add($"USER_{connectionId}", "sa");
         context.EnvironmentVariables.Add($"PASSWORD_{connectionId}", sqlServerResource.PasswordParameter);
-        context.EnvironmentVariables.Add($"PORT_{connectionId}", sqlServerResource.PrimaryEndpoint.TargetPort!.ToString()!);
+        context.EnvironmentVariables.Add($"PORT_{connectionId}", endpoint.Property(EndpointProperty.Port));
         context.EnvironmentVariables.Add($"ENGINE_{connectionId}", "mssql@dbgate-plugin-mssql");
 
         if (context.EnvironmentVariables.GetValueOrDefault("CONNECTIONS") is string { Length: > 0 } connections)
@@ -240,7 +240,7 @@ public static class SqlServerBuilderExtensions
              {
                  return new AdminerLoginServer
                  {
-                     Server = sqlServerServerResource.Name,
+                     Server = await AdminerLoginServer.GetServerAddressAsync(sqlServerServerResource.PrimaryEndpoint, context),
                      UserName = "sa",
                      Password = await sqlServerServerResource.PasswordParameter.GetValueAsync(context.CancellationToken),
                      Driver = "mssql"
@@ -278,8 +278,7 @@ public static class SqlServerBuilderExtensions
                 Id = sqlServerServerResource.Name,
                 Name = sqlServerServerResource.Name,
                 DbType = DbxDatabaseType.SqlServer,
-                Host = sqlServerServerResource.Name,
-                Port = ushort.Parse(sqlServerServerResource.PrimaryEndpoint.TargetPort!.Value.ToString()),
+                Endpoint = sqlServerServerResource.PrimaryEndpoint,
                 Username = await sqlServerServerResource.UserNameReference.GetValueAsync(context.CancellationToken) ?? string.Empty,
                 Password = await sqlServerServerResource.PasswordParameter.GetValueAsync(context.CancellationToken) ?? string.Empty,
             }    

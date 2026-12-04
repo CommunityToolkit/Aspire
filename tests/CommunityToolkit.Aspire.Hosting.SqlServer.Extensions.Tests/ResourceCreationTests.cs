@@ -26,6 +26,8 @@ public class ResourceCreationTests
 
         Assert.Equal("dbgate", dbGateResource.Name);
 
+        UpdateResourceEndpoint(sqlserverResource);
+
         var envs = await dbGateResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -44,7 +46,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_sqlserver", item.Key);
-                Assert.Equal(sqlserverResource.Name, item.Value);
+                Assert.Equal($"{sqlserverResource.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -145,6 +147,9 @@ public class ResourceCreationTests
 
         Assert.Equal("dbgate", dbGateResource.Name);
 
+        UpdateResourceEndpoint(sqlserverResource1);
+        UpdateResourceEndpoint(sqlserverResource2);
+
         var envs = await dbGateResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -163,7 +168,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_sqlserver1", item.Key);
-                Assert.Equal(sqlserverResource1.Name, item.Value);
+                Assert.Equal($"{sqlserverResource1.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -193,7 +198,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_sqlserver2", item.Key);
-                Assert.Equal(sqlserverResource2.Name, item.Value);
+                Assert.Equal($"{sqlserverResource2.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -237,6 +242,8 @@ public class ResourceCreationTests
 
         Assert.Equal("sqlserver-adminer", adminerResource.Name);
 
+        UpdateResourceEndpoint(sqlserverResource);
+
         var envs = await adminerResource.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -248,7 +255,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "mssql",
-                    Server = sqlserverResource.Name,
+                    Server = $"{sqlserverResource.Name}.dev.internal:{sqlserverResource.PrimaryEndpoint.TargetPort}",
                     Password = await sqlserverResource.PasswordParameter.GetValueAsync(default),
                     UserName = "sa"
                 }
@@ -338,6 +345,9 @@ public class ResourceCreationTests
 
         Assert.Equal("sqlserver1-adminer", adminerContainer.Name);
 
+        UpdateResourceEndpoint(sqlserverResource1);
+        UpdateResourceEndpoint(sqlserverResource2);
+
         var envs = await adminerContainer.GetEnvironmentVariablesAsync();
 
         Assert.NotEmpty(envs);
@@ -349,7 +359,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "mssql",
-                    Server = sqlserverResource1.Name,
+                    Server = $"{sqlserverResource1.Name}.dev.internal:{sqlserverResource1.PrimaryEndpoint.TargetPort}",
                     Password = await sqlserverResource1.PasswordParameter.GetValueAsync(default),
                     UserName = "sa"
                 }
@@ -359,7 +369,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "mssql",
-                    Server = sqlserverResource2.Name,
+                    Server = $"{sqlserverResource2.Name}.dev.internal:{sqlserverResource2.PrimaryEndpoint.TargetPort}",
                     Password = await sqlserverResource2.PasswordParameter.GetValueAsync(default),
                     UserName = "sa"
                 }
@@ -372,4 +382,83 @@ public class ResourceCreationTests
         Assert.Equal(envValue, item.Value);
     }
 
+    [Fact]
+    public async Task WithDbGateUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddSqlServer("sqlserver").WithDbGate();
+        AllocateEndpoint(server.Resource, "custom-alias", 11433);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbGateResource = Assert.Single(appModel.Resources.OfType<DbGateContainerResource>());
+        var envs = await dbGateResource.GetEnvironmentVariablesAsync();
+
+        Assert.Equal("custom-alias", envs["SERVER_sqlserver"]);
+        Assert.Equal("11433", envs["PORT_sqlserver"]);
+    }
+
+    [Fact]
+    public async Task WithAdminerUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddSqlServer("sqlserver").WithAdminer();
+        AllocateEndpoint(server.Resource, "custom-alias", 11433);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var adminerResource = Assert.Single(appModel.Resources.OfType<AdminerContainerResource>());
+        var envs = await adminerResource.GetEnvironmentVariablesAsync();
+
+        var servers = JsonSerializer.Deserialize<Dictionary<string, AdminerLoginServer>>(envs["ADMINER_SERVERS"]);
+        Assert.NotNull(servers);
+        Assert.Equal("custom-alias:11433", servers["sqlserver"].Server);
+    }
+
+    [Fact]
+    public async Task WithDbxUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddSqlServer("sqlserver").WithDbx();
+        AllocateEndpoint(server.Resource, "custom-alias", 11433);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbxResource = Assert.Single(appModel.Resources.OfType<DbxContainerResource>());
+        var connection = await GetDbxConnectionAsync(dbxResource, app.Services);
+
+        Assert.Equal("custom-alias", connection.GetProperty("host").GetString());
+        Assert.Equal(11433, connection.GetProperty("port").GetInt32());
+    }
+
+    static void UpdateResourceEndpoint(IResourceWithEndpoints resource)
+        => AllocateEndpoint(resource, $"{resource.Name}.dev.internal", resource.GetEndpoint("tcp").EndpointAnnotation.TargetPort!.Value);
+
+    static void AllocateEndpoint(IResourceWithEndpoints resource, string containerHost, int containerPort)
+    {
+        var endpoint = resource.GetEndpoint("tcp").EndpointAnnotation;
+        endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 50000);
+        var ae = new AllocatedEndpoint(endpoint, containerHost, containerPort, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ae);
+    }
+
+    static async Task<JsonElement> GetDbxConnectionAsync(DbxContainerResource dbx, IServiceProvider services)
+    {
+        await dbx.GetEnvironmentVariablesAsync();
+
+        var annotation = Assert.Single(dbx.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+        var files = await annotation.Callback(new ContainerFileSystemCallbackContext
+        {
+            Services = services,
+            Model = dbx
+        }, TestContext.Current.CancellationToken);
+        var file = Assert.IsType<ContainerFile>(Assert.Single(files, file => file.Name == "connections.json"));
+        Assert.NotNull(file.Contents);
+
+        using var document = JsonDocument.Parse(file.Contents);
+        return Assert.Single(document.RootElement.EnumerateArray()).Clone();
+    }
 }

@@ -46,7 +46,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_postgres", item.Key);
-                Assert.Equal(postgresResource.Name, item.Value);
+                Assert.Equal($"{postgresResource.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -168,7 +168,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_postgres1", item.Key);
-                Assert.Equal(postgresResource1.Name, item.Value);
+                Assert.Equal($"{postgresResource1.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -198,7 +198,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_postgres2", item.Key);
-                Assert.Equal(postgresResource2.Name, item.Value);
+                Assert.Equal($"{postgresResource2.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -267,7 +267,7 @@ public class ResourceCreationTests
             item =>
             {
                 Assert.Equal("SERVER_postgres", item.Key);
-                Assert.Equal(postgresResource.Name, item.Value);
+                Assert.Equal($"{postgresResource.Name}.dev.internal", item.Value);
             },
             item =>
             {
@@ -324,7 +324,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "pgsql",
-                    Server = postgresResource.Name,
+                    Server = $"{postgresResource.Name}.dev.internal:{postgresResource.PrimaryEndpoint.TargetPort}",
                     Password = await postgresResource.PasswordParameter.GetValueAsync(default),
                     UserName = postgresResource.UserNameParameter is null ? "postgres" : await postgresResource.UserNameParameter.GetValueAsync(default)
                 }
@@ -428,7 +428,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "pgsql",
-                    Server = postgresResource1.Name,
+                    Server = $"{postgresResource1.Name}.dev.internal:{postgresResource1.PrimaryEndpoint.TargetPort}",
                     Password = await postgresResource1.PasswordParameter.GetValueAsync(default),
                     UserName = postgresResource1.UserNameParameter is null ? "postgres" : await postgresResource1.UserNameParameter.GetValueAsync(default)
                 }
@@ -438,7 +438,7 @@ public class ResourceCreationTests
                 new AdminerLoginServer
                 {
                     Driver = "pgsql",
-                    Server = postgresResource2.Name,
+                    Server = $"{postgresResource2.Name}.dev.internal:{postgresResource2.PrimaryEndpoint.TargetPort}",
                     Password = await postgresResource2.PasswordParameter.GetValueAsync(default),
                     UserName = postgresResource2.UserNameParameter is null ? "postgres" : await postgresResource2.UserNameParameter.GetValueAsync(default)
                 }
@@ -545,10 +545,83 @@ public class ResourceCreationTests
             arg => Assert.Equal(expectedArgs[3], arg));
     }
 
+    [Fact]
+    public async Task WithDbGateUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddPostgres("postgres").WithDbGate();
+        AllocateEndpoint(server.Resource, "custom-alias", 15432);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbGateResource = Assert.Single(appModel.Resources.OfType<DbGateContainerResource>());
+        var envs = await dbGateResource.GetEnvironmentVariablesAsync();
+
+        Assert.Equal("custom-alias", envs["SERVER_postgres"]);
+        Assert.Equal("15432", envs["PORT_postgres"]);
+    }
+
+    [Fact]
+    public async Task WithAdminerUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddPostgres("postgres").WithAdminer();
+        AllocateEndpoint(server.Resource, "custom-alias", 15432);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var adminerResource = Assert.Single(appModel.Resources.OfType<AdminerContainerResource>());
+        var envs = await adminerResource.GetEnvironmentVariablesAsync();
+
+        var servers = JsonSerializer.Deserialize<Dictionary<string, AdminerLoginServer>>(envs["ADMINER_SERVERS"]);
+        Assert.NotNull(servers);
+        Assert.Equal("custom-alias:15432", servers["postgres"].Server);
+    }
+
+    [Fact]
+    public async Task WithDbxUsesContainerNetworkAddressOfEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var server = builder.AddPostgres("postgres").WithDbx();
+        AllocateEndpoint(server.Resource, "custom-alias", 15432);
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var dbxResource = Assert.Single(appModel.Resources.OfType<DbxContainerResource>());
+        var connection = await GetDbxConnectionAsync(dbxResource, app.Services);
+
+        Assert.Equal("custom-alias", connection.GetProperty("host").GetString());
+        Assert.Equal(15432, connection.GetProperty("port").GetInt32());
+    }
+
     static void UpdateResourceEndpoint(IResourceWithEndpoints resource)
+        => AllocateEndpoint(resource, $"{resource.Name}.dev.internal", resource.GetEndpoint("tcp").EndpointAnnotation.TargetPort!.Value);
+
+    static void AllocateEndpoint(IResourceWithEndpoints resource, string containerHost, int containerPort)
     {
         var endpoint = resource.GetEndpoint("tcp").EndpointAnnotation;
-        var ae = new AllocatedEndpoint(endpoint, "storage.dev.internal", 10000, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", 50000);
+        var ae = new AllocatedEndpoint(endpoint, containerHost, containerPort, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ae);
+    }
+
+    static async Task<JsonElement> GetDbxConnectionAsync(DbxContainerResource dbx, IServiceProvider services)
+    {
+        await dbx.GetEnvironmentVariablesAsync();
+
+        var annotation = Assert.Single(dbx.Annotations.OfType<ContainerFileSystemCallbackAnnotation>());
+        var files = await annotation.Callback(new ContainerFileSystemCallbackContext
+        {
+            Services = services,
+            Model = dbx
+        }, TestContext.Current.CancellationToken);
+        var file = Assert.IsType<ContainerFile>(Assert.Single(files, file => file.Name == "connections.json"));
+        Assert.NotNull(file.Contents);
+
+        using var document = JsonDocument.Parse(file.Contents);
+        return Assert.Single(document.RootElement.EnumerateArray()).Clone();
     }
 }
