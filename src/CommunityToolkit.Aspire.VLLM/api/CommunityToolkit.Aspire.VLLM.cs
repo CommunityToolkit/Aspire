@@ -50,6 +50,13 @@ namespace Microsoft.Extensions.Hosting
         public CommunityToolkit.Aspire.VLLM.VLLMClientSettings Settings { get { throw null; } }
     }
 
+    public static partial class AspireVLLMEmbeddingGeneratorExtensions
+    {
+        public static AI.EmbeddingGeneratorBuilder<string, AI.Embedding<float>> AddEmbeddingGenerator(this AspireVLLMClientBuilder builder, string? modelId = null) { throw null; }
+
+        public static AI.EmbeddingGeneratorBuilder<string, AI.Embedding<float>> AddKeyedEmbeddingGenerator(this AspireVLLMClientBuilder builder, string? modelId = null) { throw null; }
+    }
+
     public static partial class AspireVLLMExtensions
     {
         public static AspireVLLMClientBuilder AddKeyedVLLMClient(this IHostApplicationBuilder builder, object serviceKey, string connectionName, System.Action<CommunityToolkit.Aspire.VLLM.VLLMClientSettings>? configureSettings = null) { throw null; }
