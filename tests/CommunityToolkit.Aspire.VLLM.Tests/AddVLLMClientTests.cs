@@ -444,8 +444,8 @@ public class AddVLLMClientTests
         {
             ["ConnectionStrings:embeddings"] = $"Endpoint=http://localhost:8001;Model={EmbeddingModel}",
         }, connectionString: $"{Endpoint};Model={Model}");
-        builder.AddVLLMClient(ConnectionName).AddChatClient();
-        builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
+        builder.AddKeyedVLLMClient(ConnectionName).AddChatClient();
+        builder.AddKeyedVLLMClient("embeddings").AddEmbeddingGenerator();
 
         using var host = builder.Build();
 
@@ -453,6 +453,9 @@ public class AddVLLMClientTests
         var metadata = host.Services.GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>().GetService<EmbeddingGeneratorMetadata>();
         Assert.Equal(EmbeddingModel, metadata?.DefaultModelId);
         Assert.Equal("http://localhost:8001/v1", metadata?.ProviderUri?.AbsoluteUri.TrimEnd('/'));
+
+        var healthChecks = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+        Assert.Equal(2, healthChecks.Count);
     }
 
     [Fact]

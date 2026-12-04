@@ -50,11 +50,11 @@ builder.AddVLLMClient("embeddings")
     .AddEmbeddingGenerator();
 ```
 
-Each vLLM server serves one model, so chat and embeddings typically use separate connections:
+Each vLLM server serves one model, so chat and embeddings typically use separate connections. Use `AddKeyedVLLMClient` for each connection so each server gets its own health check. Unkeyed `AddVLLMClient` calls share the `VLLM` health check name, so only the first server would be checked. `AddChatClient` and `AddEmbeddingGenerator` still register unkeyed `IChatClient` and `IEmbeddingGenerator` services:
 
 ```csharp
-builder.AddVLLMClient("chat").AddChatClient();
-builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
+builder.AddKeyedVLLMClient("chat").AddChatClient();
+builder.AddKeyedVLLMClient("embeddings").AddEmbeddingGenerator();
 ```
 
 ## Configuration
