@@ -1,0 +1,13 @@
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: daprConfig
+spec:
+  # mDNS (the self-hosted default) is unreliable on many developer machines and CI agents,
+  # so use the SQLite resolver, which is designed for single-machine development.
+  # The path is relative to the AppHost directory, where the Dapr CLI is started.
+  nameResolution:
+    component: "sqlite"
+    version: "v1"
+    configuration:
+      connectionString: ".dapr/nameresolution.db"

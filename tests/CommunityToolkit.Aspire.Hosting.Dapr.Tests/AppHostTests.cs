@@ -7,11 +7,13 @@ namespace CommunityToolkit.Aspire.Hosting.Dapr.Tests;
 public class AppHostTests(AspireIntegrationTestFixture<Projects.CommunityToolkit_Aspire_Hosting_Dapr_AppHost> fixture) :
     IClassFixture<AspireIntegrationTestFixture<Projects.CommunityToolkit_Aspire_Hosting_Dapr_AppHost>>
 {
-    [Fact(Skip = "Flaky test - needs investigation")]
+    [Fact]
     public async Task ResourceStartsAndRespondsOk()
     {
+        // ServiceA reads state and invokes ServiceB, so both apps and their sidecars must be ready
         var resourceName = "servicea";
-        await fixture.ResourceNotificationService.WaitForResourceHealthyAsync(resourceName);
+        await WaitForServiceAndSidecarAsync(resourceName);
+        await WaitForServiceAndSidecarAsync("serviceb");
         var httpClient = fixture.CreateHttpClient(resourceName);
 
         var response = await httpClient.GetAsync("/weatherforecast");
@@ -19,7 +21,7 @@ public class AppHostTests(AspireIntegrationTestFixture<Projects.CommunityToolkit
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact(Skip = "Flaky test - needs investigation")]
+    [Fact]
     public async Task ServiceWithReferencedComponentsRespondsOk()
     {
         // This test verifies that services can correctly use Dapr components
@@ -27,11 +29,17 @@ public class AppHostTests(AspireIntegrationTestFixture<Projects.CommunityToolkit
 
         // ServiceB uses pubSub
         var resourceName = "serviceb";
-        await fixture.ResourceNotificationService.WaitForResourceHealthyAsync(resourceName);
+        await WaitForServiceAndSidecarAsync(resourceName);
         var httpClient = fixture.CreateHttpClient(resourceName);
 
         var response = await httpClient.GetAsync("/weatherforecast");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private async Task WaitForServiceAndSidecarAsync(string resourceName)
+    {
+        await fixture.ResourceNotificationService.WaitForResourceHealthyAsync(resourceName);
+        await fixture.ResourceNotificationService.WaitForResourceHealthyAsync($"{resourceName}-dapr-cli");
     }
 }
