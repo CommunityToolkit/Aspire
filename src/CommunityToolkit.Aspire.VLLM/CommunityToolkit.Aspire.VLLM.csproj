@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>An Aspire client integration that registers a Microsoft.Extensions.AI IChatClient for a vLLM OpenAI-compatible inference server.</Description>
-    <AdditionalPackageTags>vllm ai llm openai client</AdditionalPackageTags>
+    <Description>An Aspire client integration that registers Microsoft.Extensions.AI IChatClient and IEmbeddingGenerator services for a vLLM OpenAI-compatible inference server.</Description>
+    <AdditionalPackageTags>vllm ai llm openai embeddings client</AdditionalPackageTags>
   </PropertyGroup>
 
   <ItemGroup>

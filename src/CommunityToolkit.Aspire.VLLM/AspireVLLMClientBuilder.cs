@@ -1,4 +1,8 @@
 using CommunityToolkit.Aspire.VLLM;
+using Microsoft.Extensions.DependencyInjection;
+using OpenAI;
+using OpenTelemetry;
+using System.ClientModel;
 
 namespace Microsoft.Extensions.Hosting;
 
@@ -46,4 +50,48 @@ public sealed class AspireVLLMClientBuilder
     /// Gets a flag indicating whether OpenTelemetry tracing is disabled.
     /// </summary>
     public bool DisableTracing => Settings.DisableTracing;
+
+    /// <summary>
+    /// The OpenTelemetry source name used by Microsoft.Extensions.AI telemetry clients.
+    /// </summary>
+    internal const string MeaiTelemetrySourceName = "Experimental.Microsoft.Extensions.AI";
+
+    /// <summary>
+    /// Resolves the served model name from <paramref name="modelId"/> or <see cref="VLLMClientSettings.Model"/>.
+    /// </summary>
+    /// <param name="modelId">The model name passed to the registration method, if any.</param>
+    /// <param name="methodName">The registration method name, used in the error message.</param>
+    /// <returns>The served model name.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when no model name is configured.</exception>
+    internal string ResolveModel(string? modelId, string methodName) =>
+        modelId ?? Settings.Model
+            ?? throw new InvalidOperationException(
+                $"A vLLM served model name is required. Provide it with {methodName}(modelId), {nameof(VLLMClientSettings)}.{nameof(VLLMClientSettings.Model)}, " +
+                $"the '{AspireVLLMExtensions.DefaultConfigSectionName}:{ConnectionName}:Model' configuration value, or the 'Model' connection string value.");
+
+    /// <summary>
+    /// Creates an <see cref="OpenAIClient"/> for the vLLM <c>/v1</c> endpoint, using a placeholder API key when none is configured.
+    /// </summary>
+    /// <returns>An OpenAI client that targets the vLLM server.</returns>
+    internal OpenAIClient CreateOpenAIClient()
+    {
+        var apiKey = string.IsNullOrEmpty(Settings.Key) ? VLLMClientSettings.PlaceholderApiKey : Settings.Key;
+        var endpoint = new Uri($"{Settings.Endpoint!.AbsoluteUri.TrimEnd('/')}/v1");
+
+        return new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = endpoint });
+    }
+
+    /// <summary>
+    /// Adds the Microsoft.Extensions.AI tracing source unless tracing is disabled.
+    /// </summary>
+    internal void AddTelemetrySource()
+    {
+        if (DisableTracing)
+        {
+            return;
+        }
+
+        HostBuilder.Services.AddOpenTelemetry()
+            .WithTracing(tracing => tracing.AddSource(MeaiTelemetrySourceName));
+    }
 }

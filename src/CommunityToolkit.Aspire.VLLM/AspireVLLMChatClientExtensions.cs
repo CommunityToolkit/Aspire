@@ -2,9 +2,6 @@ using CommunityToolkit.Aspire.VLLM;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using OpenAI;
-using OpenTelemetry;
-using System.ClientModel;
 
 namespace Microsoft.Extensions.Hosting;
 
@@ -13,8 +10,6 @@ namespace Microsoft.Extensions.Hosting;
 /// </summary>
 public static class AspireVLLMChatClientExtensions
 {
-    private const string MeaiTelemetrySourceName = "Experimental.Microsoft.Extensions.AI";
-
     /// <summary>
     /// Registers a singleton <see cref="IChatClient"/> that targets the vLLM OpenAI-compatible API.
     /// </summary>
@@ -26,7 +21,7 @@ public static class AspireVLLMChatClientExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        AddTelemetrySource(builder);
+        builder.AddTelemetrySource();
 
         return builder.HostBuilder.Services.AddChatClient(
             services => CreateInnerChatClient(services, builder, modelId));
@@ -50,7 +45,7 @@ public static class AspireVLLMChatClientExtensions
                 $"{nameof(AddKeyedChatClient)} requires a keyed vLLM client. Register the client with {nameof(AspireVLLMExtensions.AddKeyedVLLMClient)}.");
         }
 
-        AddTelemetrySource(builder);
+        builder.AddTelemetrySource();
 
         return builder.HostBuilder.Services.AddKeyedChatClient(
             builder.ServiceKey,
@@ -63,16 +58,9 @@ public static class AspireVLLMChatClientExtensions
     /// </summary>
     private static IChatClient CreateInnerChatClient(IServiceProvider services, AspireVLLMClientBuilder builder, string? modelId)
     {
-        var settings = builder.Settings;
-        var model = modelId ?? settings.Model
-            ?? throw new InvalidOperationException(
-                $"A vLLM served model name is required. Provide it with AddChatClient(modelId), {nameof(VLLMClientSettings)}.{nameof(VLLMClientSettings.Model)}, " +
-                $"the '{AspireVLLMExtensions.DefaultConfigSectionName}:{builder.ConnectionName}:Model' configuration value, or the 'Model' connection string value.");
+        var model = builder.ResolveModel(modelId, nameof(AddChatClient));
 
-        var apiKey = string.IsNullOrEmpty(settings.Key) ? VLLMClientSettings.PlaceholderApiKey : settings.Key;
-        var endpoint = new Uri($"{settings.Endpoint!.AbsoluteUri.TrimEnd('/')}/v1");
-
-        IChatClient chatClient = new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = endpoint })
+        IChatClient chatClient = builder.CreateOpenAIClient()
             .GetChatClient(model)
             .AsIChatClient();
 
@@ -82,20 +70,9 @@ public static class AspireVLLMChatClientExtensions
         }
 
         var loggerFactory = services.GetService<ILoggerFactory>();
-        return new OpenTelemetryChatClient(chatClient, loggerFactory?.CreateLogger(typeof(OpenTelemetryChatClient)), MeaiTelemetrySourceName)
+        return new OpenTelemetryChatClient(chatClient, loggerFactory?.CreateLogger(typeof(OpenTelemetryChatClient)), AspireVLLMClientBuilder.MeaiTelemetrySourceName)
         {
-            EnableSensitiveData = settings.EnableSensitiveTelemetryData,
+            EnableSensitiveData = builder.Settings.EnableSensitiveTelemetryData,
         };
-    }
-
-    private static void AddTelemetrySource(AspireVLLMClientBuilder builder)
-    {
-        if (builder.DisableTracing)
-        {
-            return;
-        }
-
-        builder.HostBuilder.Services.AddOpenTelemetry()
-            .WithTracing(tracing => tracing.AddSource(MeaiTelemetrySourceName));
     }
 }

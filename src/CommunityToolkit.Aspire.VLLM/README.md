@@ -1,12 +1,12 @@
 # CommunityToolkit.Aspire.VLLM library
 
-Registers a [`Microsoft.Extensions.AI`](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) `IChatClient` that targets a [vLLM](https://docs.vllm.ai) OpenAI-compatible inference server. It also enables the corresponding health check and telemetry.
+Registers a [`Microsoft.Extensions.AI`](https://learn.microsoft.com/dotnet/ai/microsoft-extensions-ai) `IChatClient` or `IEmbeddingGenerator` that targets a [vLLM](https://docs.vllm.ai) OpenAI-compatible inference server. It also enables the corresponding health check and telemetry.
 
 The client applies vLLM-specific defaults:
 
 - a **placeholder API key** when none is configured (vLLM doesn't require one, but the OpenAI client requires a non-empty credential),
 - the **`/v1` base path**, appended automatically,
-- the **served model name**, resolved from `AddChatClient(modelId)`, settings, or the model resource's connection string,
+- the **served model name**, resolved from `AddChatClient(modelId)` or `AddEmbeddingGenerator(modelId)`, settings, or the model resource's connection string,
 - a **`/health` health check** that reports readiness of the vLLM engine.
 
 ## Getting Started
@@ -39,6 +39,22 @@ public class ChatService(IChatClient chatClient)
         return response.Text;
     }
 }
+```
+
+### Embeddings
+
+When the vLLM server serves an embedding (pooling) model, call `AddEmbeddingGenerator` to register an `IEmbeddingGenerator<string, Embedding<float>>` that targets vLLM's `/v1/embeddings` endpoint:
+
+```csharp
+builder.AddVLLMClient("embeddings")
+    .AddEmbeddingGenerator();
+```
+
+Each vLLM server serves one model, so chat and embeddings typically use separate connections:
+
+```csharp
+builder.AddVLLMClient("chat").AddChatClient();
+builder.AddVLLMClient("embeddings").AddEmbeddingGenerator();
 ```
 
 ## Configuration
@@ -81,7 +97,7 @@ The vLLM client integration supports `Microsoft.Extensions.Configuration`. It lo
 }
 ```
 
-For the model name, a value passed to `AddChatClient(modelId)` takes precedence over inline settings, configuration, and the connection string, in that order. When the server uses `WithServedModelName`, use that alias as the model name.
+For the model name, a value passed to `AddChatClient(modelId)` or `AddEmbeddingGenerator(modelId)` takes precedence over inline settings, configuration, and the connection string, in that order. When the server uses `WithServedModelName`, use that alias as the model name.
 
 | Setting | Description |
 | --- | --- |
@@ -90,8 +106,8 @@ For the model name, a value passed to `AddChatClient(modelId)` takes precedence 
 | `Model` | Served model name (`--served-model-name`) to target. |
 | `DisableHealthChecks` | Disables the `/health` health check. |
 | `HealthCheckTimeout` | Health check timeout, in milliseconds. |
-| `DisableTracing` | Disables OpenTelemetry tracing of chat calls. |
-| `EnableSensitiveTelemetryData` | Includes prompts and completions in telemetry. Disabled by default. |
+| `DisableTracing` | Disables OpenTelemetry tracing of chat and embedding calls. |
+| `EnableSensitiveTelemetryData` | Includes prompts, completions, and embedding inputs in telemetry. Disabled by default. |
 
 ### Use inline delegates
 
@@ -109,6 +125,9 @@ To connect to more than one vLLM server, use the keyed overloads:
 ```csharp
 builder.AddKeyedVLLMClient("chat")
     .AddKeyedChatClient("Qwen/Qwen3-0.6B");
+
+builder.AddKeyedVLLMClient("embeddings")
+    .AddKeyedEmbeddingGenerator("Qwen/Qwen3-Embedding-0.6B");
 ```
 
 ## AppHost integration
