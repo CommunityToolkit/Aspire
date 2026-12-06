@@ -226,6 +226,55 @@ public sealed class MQTTnetClientTests
     }
 
     [Fact]
+    public void AddKeyedClients_RejectsConflictingHealthCheckNames()
+    {
+        var builder = CreateBuilder("mqtt://localhost");
+        builder.AddKeyedMQTTnetClient("mqtt");
+
+        var serviceCount = builder.Services.Count;
+        var exception = Assert.Throws<InvalidOperationException>(() => builder.AddKeyedMQTTnetClient("MQTT"));
+
+        Assert.Contains("MQTTnet_MQTT", exception.Message);
+        Assert.Equal(serviceCount, builder.Services.Count);
+
+        // A rejected registration must not prevent a retry with health checks disabled.
+        builder.AddKeyedMQTTnetClient("MQTT", settings => settings.DisableHealthChecks = true);
+
+        using var host = builder.Build();
+
+        Assert.NotSame(host.Services.GetRequiredKeyedService<IMqttClient>("mqtt"), host.Services.GetRequiredKeyedService<IMqttClient>("MQTT"));
+        Assert.Single(host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+        Assert.NotNull(host.Services.GetRequiredService<HealthCheckService>());
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AddKeyedClients_AllowsCaseSensitiveKeysWhenHealthChecksDoNotConflict(bool disableFirstHealthCheck, bool disableSecondHealthCheck)
+    {
+        var builder = CreateBuilder("mqtt://localhost");
+
+        builder.AddKeyedMQTTnetClient("mqtt", settings => settings.DisableHealthChecks = disableFirstHealthCheck);
+        builder.AddKeyedMQTTnetClient("MQTT", settings => settings.DisableHealthChecks = disableSecondHealthCheck);
+
+        using var host = builder.Build();
+
+        Assert.NotSame(host.Services.GetRequiredKeyedService<IMqttClient>("mqtt"), host.Services.GetRequiredKeyedService<IMqttClient>("MQTT"));
+        Assert.NotSame(host.Services.GetRequiredKeyedService<MqttClientOptions>("mqtt"), host.Services.GetRequiredKeyedService<MqttClientOptions>("MQTT"));
+
+        var registrations = host.Services.GetService<IOptions<HealthCheckServiceOptions>>()?.Value.Registrations;
+        var expectedCount = disableFirstHealthCheck && disableSecondHealthCheck ? 0 : 1;
+
+        Assert.Equal(expectedCount, registrations?.Count ?? 0);
+
+        if (expectedCount == 1)
+        {
+            Assert.NotNull(host.Services.GetRequiredService<HealthCheckService>());
+        }
+    }
+
+    [Fact]
     public void HealthCheck_RegistersSeparateNamesAndConfiguredTimeout()
     {
         var builder = CreateBuilder("mqtt://localhost");
