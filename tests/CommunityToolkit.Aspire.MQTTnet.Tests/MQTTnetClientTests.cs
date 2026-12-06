@@ -225,25 +225,57 @@ public sealed class MQTTnetClientTests
         }
     }
 
-    [Fact]
-    public void AddKeyedClients_RejectsConflictingHealthCheckNames()
+    [Theory]
+    [InlineData("mqtt", "MQTT")]
+    [InlineData("MQTT", "mqtt")]
+    public void AddKeyedClients_AssignsUniqueHealthCheckNames(string firstKey, string secondKey)
+    {
+        var builder = CreateBuilder("mqtt://localhost");
+
+        builder.AddKeyedMQTTnetClient(firstKey);
+        builder.AddKeyedMQTTnetClient(secondKey);
+
+        using var host = builder.Build();
+
+        Assert.NotSame(host.Services.GetRequiredKeyedService<IMqttClient>(firstKey), host.Services.GetRequiredKeyedService<IMqttClient>(secondKey));
+        Assert.NotSame(host.Services.GetRequiredKeyedService<MqttClientOptions>(firstKey), host.Services.GetRequiredKeyedService<MqttClientOptions>(secondKey));
+
+        var registrations = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+
+        Assert.Equal(2, registrations.Count);
+        Assert.Contains(registrations, registration => registration.Name == $"MQTTnet_{firstKey}");
+        Assert.Contains(registrations, registration => registration.Name == $"MQTTnet_{secondKey}_2");
+        Assert.NotNull(host.Services.GetRequiredService<HealthCheckService>());
+    }
+
+    [Theory]
+    [InlineData(false, "MQTTnet_MQTT_3", "MQTTnet_mqtt_2")]
+    [InlineData(true, "MQTTnet_MQTT_2", "MQTTnet_mqtt_2_2")]
+    public void AddKeyedClients_ResolvesOccupiedHealthCheckSuffixes(bool registerSuffixLast, string expectedSecondName, string expectedSuffixName)
     {
         var builder = CreateBuilder("mqtt://localhost");
         builder.AddKeyedMQTTnetClient("mqtt");
 
-        var serviceCount = builder.Services.Count;
-        var exception = Assert.Throws<InvalidOperationException>(() => builder.AddKeyedMQTTnetClient("MQTT"));
+        if (!registerSuffixLast)
+        {
+            builder.AddKeyedMQTTnetClient("mqtt_2", settings => settings.Endpoint = new Uri("mqtt://localhost:2883"));
+        }
 
-        Assert.Contains("MQTTnet_MQTT", exception.Message);
-        Assert.Equal(serviceCount, builder.Services.Count);
+        builder.AddKeyedMQTTnetClient("MQTT");
 
-        // A rejected registration must not prevent a retry with health checks disabled.
-        builder.AddKeyedMQTTnetClient("MQTT", settings => settings.DisableHealthChecks = true);
+        if (registerSuffixLast)
+        {
+            builder.AddKeyedMQTTnetClient("mqtt_2", settings => settings.Endpoint = new Uri("mqtt://localhost:2883"));
+        }
 
         using var host = builder.Build();
 
-        Assert.NotSame(host.Services.GetRequiredKeyedService<IMqttClient>("mqtt"), host.Services.GetRequiredKeyedService<IMqttClient>("MQTT"));
-        Assert.Single(host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations);
+        var registrations = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
+
+        Assert.Equal(3, registrations.Count);
+        Assert.Contains(registrations, registration => registration.Name == "MQTTnet_mqtt");
+        Assert.Contains(registrations, registration => registration.Name == expectedSecondName);
+        Assert.Contains(registrations, registration => registration.Name == expectedSuffixName);
         Assert.NotNull(host.Services.GetRequiredService<HealthCheckService>());
     }
 
@@ -270,6 +302,9 @@ public sealed class MQTTnetClientTests
 
         if (expectedCount == 1)
         {
+            var expectedName = disableFirstHealthCheck ? "MQTTnet_MQTT" : "MQTTnet_mqtt";
+
+            Assert.Equal(expectedName, Assert.Single(registrations!).Name);
             Assert.NotNull(host.Services.GetRequiredService<HealthCheckService>());
         }
     }

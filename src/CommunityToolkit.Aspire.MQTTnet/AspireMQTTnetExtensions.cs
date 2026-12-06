@@ -83,13 +83,6 @@ public static class AspireMQTTnetExtensions
             throw new InvalidOperationException($"The health check timeout for MQTTnet connection '{connectionName}' must be positive.");
         }
 
-        var healthCheckName = keyed ? $"MQTTnet_{connectionName}" : "MQTTnet";
-
-        if (!settings.DisableHealthChecks)
-        {
-            ReserveHealthCheckName(builder, healthCheckName);
-        }
-
         if (keyed)
         {
             builder.Services.AddKeyedSingleton(connectionName, (_, _) => options);
@@ -103,6 +96,9 @@ public static class AspireMQTTnetExtensions
 
         if (!settings.DisableHealthChecks)
         {
+            var baseName = keyed ? $"MQTTnet_{connectionName}" : "MQTTnet";
+            var healthCheckName = GetUniqueHealthCheckName(builder, baseName);
+
             builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
                 healthCheckName,
                 services => new MQTTnetBrokerHealthCheck(settings, connectionName, services.GetRequiredService<ILogger<MQTTnetBrokerHealthCheck>>()),
@@ -113,10 +109,10 @@ public static class AspireMQTTnetExtensions
     }
 
     /// <summary>
-    /// Reserves a name for an MQTTnet health check before registering its client.
-    /// Health check names are case-insensitive even though keyed DI service keys are not.
+    /// Reserves a unique health check name without restricting case-sensitive DI keys.
+    /// Numeric suffixes resolve collisions between case-insensitive health check names.
     /// </summary>
-    private static void ReserveHealthCheckName(IHostApplicationBuilder builder, string name)
+    private static string GetUniqueHealthCheckName(IHostApplicationBuilder builder, string baseName)
     {
         if (!builder.Properties.TryGetValue(_healthCheckNamesKey, out var value))
         {
@@ -126,9 +122,14 @@ public static class AspireMQTTnetExtensions
 
         var names = (HashSet<string>)value;
 
-        if (!names.Add(name))
+        var name = baseName;
+        var suffix = 2;
+
+        while (!names.Add(name))
         {
-            throw new InvalidOperationException($"An MQTTnet health check named '{name}' is already registered. Health check names are case-insensitive.");
+            name = $"{baseName}_{suffix++}";
         }
+
+        return name;
     }
 }

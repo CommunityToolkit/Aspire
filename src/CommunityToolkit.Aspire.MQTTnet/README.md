@@ -95,6 +95,8 @@ It checks broker connectivity and authentication, not whether the application cl
 
 Set `DisableHealthChecks` to `true` to disable the probe. `HealthCheckTimeout` defaults to five seconds.
 
+Health checks are named `MQTTnet` for the unkeyed client and `MQTTnet_{connectionName}` for keyed clients. If a name is already used by another MQTTnet health check (ignoring case), a numeric suffix starting at `_2` is appended. DI service keys remain case-sensitive and unchanged.
+
 ## AppHost integration
 
 The client works with any compatible MQTT broker. To run Eclipse Mosquitto with Aspire, add the `CommunityToolkit.Aspire.Hosting.Mosquitto` package to your AppHost:
