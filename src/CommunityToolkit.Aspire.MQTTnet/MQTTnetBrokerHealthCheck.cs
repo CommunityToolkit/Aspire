@@ -19,6 +19,8 @@ internal sealed class MQTTnetBrokerHealthCheck(MQTTnetClientSettings settings, s
             var options = MQTTnetClientOptionsFactory.Create(settings, connectionName, healthProbe: true);
             var result = await client.ConnectAsync(options, cancellationToken).ConfigureAwait(false);
 
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (result.ResultCode != MqttClientConnectResultCode.Success)
             {
                 return HealthCheckResult.Unhealthy($"MQTT broker '{connectionName}' rejected the connection: {result.ResultCode}.");
@@ -34,8 +36,11 @@ internal sealed class MQTTnetBrokerHealthCheck(MQTTnetClientSettings settings, s
             }
             catch (Exception ex)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 logger.LogDebug(ex, "MQTT health check for '{ConnectionName}' connected successfully, but graceful disconnect failed.", connectionName);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             return HealthCheckResult.Healthy();
         }
@@ -45,6 +50,9 @@ internal sealed class MQTTnetBrokerHealthCheck(MQTTnetClientSettings settings, s
         }
         catch (Exception ex)
         {
+            // MQTTnet can surface cancellation as a transport or communication exception.
+            cancellationToken.ThrowIfCancellationRequested();
+
             logger.LogDebug(ex, "MQTT broker '{ConnectionName}' health check failed.", connectionName);
             return HealthCheckResult.Unhealthy($"MQTT broker '{connectionName}' is unavailable.");
         }
