@@ -46,4 +46,13 @@ public sealed class MQTTnetClientSettings
     /// sessions, zero session expiry, and no Last Will. The mqtts scheme requires TLS.
     /// </remarks>
     public Action<MqttClientOptionsBuilder>? ConfigureClientOptions { get; set; }
+
+    /// <summary>
+    /// Captures the configured values so the caller cannot change the retained settings after registration.
+    /// The advanced options delegate is shared and must remain repeatable.
+    /// </summary>
+    internal MQTTnetClientSettings Snapshot()
+    {
+        return (MQTTnetClientSettings)MemberwiseClone();
+    }
 }

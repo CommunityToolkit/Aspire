@@ -13,6 +13,43 @@ public sealed class MQTTnetBrokerTests(AspireIntegrationTestFixture<Projects.Com
     : IClassFixture<AspireIntegrationTestFixture<Projects.CommunityToolkit_Aspire_Hosting_Mosquitto_AppHost>>
 {
     [Fact]
+    public async Task HealthCheck_UsesSettingsCapturedDuringRegistration()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var cancellationToken = timeout.Token;
+
+        await fixture.ResourceNotificationService.WaitForResourceHealthyAsync("mqtt").WaitAsync(cancellationToken);
+
+        var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
+        var broker = Assert.Single(model.Resources.OfType<MosquittoServerResource>());
+        var connectionString = await broker.ConnectionStringExpression.GetValueAsync(cancellationToken);
+
+        Assert.NotNull(connectionString);
+
+        var builder = Host.CreateApplicationBuilder();
+        MQTTnetClientSettings? capturedSettings = null;
+
+        builder.AddMQTTnetClient("mqtt", settings =>
+        {
+            settings.Endpoint = new Uri(connectionString);
+            capturedSettings = settings;
+        });
+
+        Assert.NotNull(capturedSettings);
+
+        // These changes must not invalidate the already registered broker connectivity probe.
+        capturedSettings.Endpoint = new Uri("http://localhost");
+        capturedSettings.ConfigureClientOptions = _ => throw new InvalidOperationException("The original settings must not be reused.");
+
+        using var host = builder.Build();
+
+        var healthChecks = host.Services.GetRequiredService<HealthCheckService>();
+        var report = await healthChecks.CheckHealthAsync(cancellationToken: cancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, report.Entries["MQTTnet"].Status);
+    }
+
+    [Fact]
     public async Task ClientAndHealthProbe_CanConnectWithoutReplacingApplicationSession()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));

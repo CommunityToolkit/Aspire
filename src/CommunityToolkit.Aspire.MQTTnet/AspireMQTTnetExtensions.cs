@@ -74,6 +74,7 @@ public static class AspireMQTTnetExtensions
         }
 
         configureSettings?.Invoke(settings);
+        settings = settings.Snapshot();
 
         var options = MQTTnetClientOptionsFactory.Create(settings, connectionName, healthProbe: false);
 
