@@ -14,8 +14,12 @@ internal static class MQTTnetClientOptionsFactory
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var endpoint = settings.Endpoint
-            ?? throw new InvalidOperationException($"MQTT connection '{connectionName}' requires a valid endpoint. Configure 'ConnectionStrings:{connectionName}' or MQTTnetClientSettings.Endpoint.");
+        var endpoint = settings.Endpoint;
+
+        if (endpoint is null)
+        {
+            throw new InvalidOperationException($"MQTT connection '{connectionName}' requires a valid endpoint. Configure 'ConnectionStrings:{connectionName}' or MQTTnetClientSettings.Endpoint.");
+        }
 
         var validEndpoint = endpoint is
         {

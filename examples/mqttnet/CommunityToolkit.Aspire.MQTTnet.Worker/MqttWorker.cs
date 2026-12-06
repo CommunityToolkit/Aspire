@@ -1,7 +1,7 @@
+using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MQTTnet;
-using System.Text;
 
 /// <summary>
 /// Demonstrates an MQTT publish/subscribe round trip using the injected client and connection options.

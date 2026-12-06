@@ -1,10 +1,11 @@
-using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Hosting;
-using MQTTnet;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
+using MQTTnet;
 
 namespace CommunityToolkit.Aspire.MQTTnet.Tests;
 
@@ -55,8 +56,11 @@ public sealed class MQTTnetHealthCheckTests
             var packet = await ReadPacketAsync(stream, cancellationToken);
 
             Assert.Equal(0x10, packet.Header);
-            Assert.Contains("test-user", System.Text.Encoding.UTF8.GetString(packet.Payload));
-            Assert.Contains("invalid-password", System.Text.Encoding.UTF8.GetString(packet.Payload));
+
+            var payload = Encoding.UTF8.GetString(packet.Payload);
+
+            Assert.Contains("test-user", payload);
+            Assert.Contains("invalid-password", payload);
 
             // MQTT 5 CONNACK: Bad User Name or Password (0x86), no properties.
             await stream.WriteAsync(new byte[] { 0x20, 0x03, 0x00, 0x86, 0x00 }, cancellationToken);
@@ -68,16 +72,7 @@ public sealed class MQTTnetHealthCheckTests
         }
         finally
         {
-            // Finish the outstanding check before disposing the host, even if the test peer fails.
-            await timeout.CancelAsync();
-
-            try
-            {
-                await check;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-            }
+            await FinishCheckAsync(timeout, check);
         }
     }
 
@@ -114,16 +109,7 @@ public sealed class MQTTnetHealthCheckTests
         }
         finally
         {
-            // Finish the outstanding check before disposing the host, even if the test peer fails.
-            await timeout.CancelAsync();
-
-            try
-            {
-                await check;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-            }
+            await FinishCheckAsync(timeout, check);
         }
     }
 
@@ -176,16 +162,24 @@ public sealed class MQTTnetHealthCheckTests
         }
         finally
         {
-            // Finish the outstanding check before disposing the host, even if the test peer fails.
-            await timeout.CancelAsync();
+            await FinishCheckAsync(timeout, check);
+        }
+    }
 
-            try
-            {
-                await check;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-            }
+    /// <summary>
+    /// Cancels and awaits an outstanding probe before the test host is disposed, including when the peer fails.
+    /// </summary>
+    private static async Task FinishCheckAsync(CancellationTokenSource timeout, Task<HealthReportEntry> check)
+    {
+        await timeout.CancelAsync();
+
+        try
+        {
+            await check;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            // The test is shutting down its outstanding probe.
         }
     }
 

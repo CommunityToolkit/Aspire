@@ -1,10 +1,10 @@
+using System.Text;
 using Aspire.Components.Common.Tests;
 using CommunityToolkit.Aspire.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using MQTTnet;
-using System.Text;
 
 namespace CommunityToolkit.Aspire.MQTTnet.Tests;
 

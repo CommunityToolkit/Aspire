@@ -26,19 +26,7 @@ internal sealed class MQTTnetBrokerHealthCheck(MQTTnetClientSettings settings, s
                 return HealthCheckResult.Unhealthy($"MQTT broker '{connectionName}' rejected the connection: {result.ResultCode}.");
             }
 
-            try
-            {
-                await client.DisconnectAsync(new MqttClientDisconnectOptions(), cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                logger.LogDebug(ex, "MQTT health check for '{ConnectionName}' connected successfully, but graceful disconnect failed.", connectionName);
-            }
+            await DisconnectAsync(client, cancellationToken).ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -55,6 +43,28 @@ internal sealed class MQTTnetBrokerHealthCheck(MQTTnetClientSettings settings, s
 
             logger.LogDebug(ex, "MQTT broker '{ConnectionName}' health check failed.", connectionName);
             return HealthCheckResult.Unhealthy($"MQTT broker '{connectionName}' is unavailable.");
+        }
+    }
+
+    /// <summary>
+    /// Attempts graceful shutdown without treating a disconnect failure as a broker connectivity failure.
+    /// Cancellation still propagates to the health check service.
+    /// </summary>
+    private async Task DisconnectAsync(IMqttClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.DisconnectAsync(new MqttClientDisconnectOptions(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            logger.LogDebug(ex, "MQTT health check for '{ConnectionName}' connected successfully, but graceful disconnect failed.", connectionName);
         }
     }
 }

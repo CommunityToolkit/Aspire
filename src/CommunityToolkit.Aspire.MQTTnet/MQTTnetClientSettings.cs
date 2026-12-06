@@ -9,6 +9,7 @@ public sealed class MQTTnetClientSettings
 {
     /// <summary>
     /// Gets or sets the broker endpoint as an absolute mqtt:// or mqtts:// URI.
+    /// The endpoint must not contain embedded credentials, a non-root path, a query, or a fragment.
     /// </summary>
     public Uri? Endpoint { get; set; }
 
@@ -34,6 +35,7 @@ public sealed class MQTTnetClientSettings
 
     /// <summary>
     /// Gets or sets the health check timeout. The default is five seconds.
+    /// The timeout must be positive when health checks are enabled.
     /// </summary>
     public TimeSpan HealthCheckTimeout { get; set; } = TimeSpan.FromSeconds(5);
 

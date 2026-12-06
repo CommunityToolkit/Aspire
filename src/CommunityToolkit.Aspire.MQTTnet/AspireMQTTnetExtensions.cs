@@ -66,7 +66,6 @@ public static class AspireMQTTnetExtensions
         configuration.GetSection(connectionName).Bind(settings);
 
         var connectionString = builder.Configuration.GetConnectionString(connectionName);
-
         if (connectionString is not null)
         {
             // Allow the explicit settings callback to replace even an invalid connection string.
@@ -74,11 +73,14 @@ public static class AspireMQTTnetExtensions
         }
 
         configureSettings?.Invoke(settings);
+
+        // Retain a private copy for both the application options and subsequent probes.
         settings = settings.Snapshot();
 
         var options = MQTTnetClientOptionsFactory.Create(settings, connectionName, healthProbe: false);
+        var healthChecksEnabled = !settings.DisableHealthChecks;
 
-        if (!settings.DisableHealthChecks && settings.HealthCheckTimeout <= TimeSpan.Zero)
+        if (healthChecksEnabled && settings.HealthCheckTimeout <= TimeSpan.Zero)
         {
             throw new InvalidOperationException($"The health check timeout for MQTTnet connection '{connectionName}' must be positive.");
         }
@@ -94,18 +96,26 @@ public static class AspireMQTTnetExtensions
             builder.Services.AddSingleton<IMqttClient>(static _ => new MqttClientFactory().CreateMqttClient());
         }
 
-        if (!settings.DisableHealthChecks)
+        if (healthChecksEnabled)
         {
-            var baseName = keyed ? $"MQTTnet_{connectionName}" : "MQTTnet";
-            var healthCheckName = GetUniqueHealthCheckName(builder, baseName);
-
-            builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
-                healthCheckName,
-                services => new MQTTnetBrokerHealthCheck(settings, connectionName, services.GetRequiredService<ILogger<MQTTnetBrokerHealthCheck>>()),
-                failureStatus: HealthStatus.Unhealthy,
-                tags: null,
-                timeout: settings.HealthCheckTimeout));
+            RegisterHealthCheck(builder, connectionName, settings, keyed);
         }
+    }
+
+    /// <summary>
+    /// Registers an independent broker probe using the captured settings, not the application client's session.
+    /// </summary>
+    private static void RegisterHealthCheck(IHostApplicationBuilder builder, string connectionName, MQTTnetClientSettings settings, bool keyed)
+    {
+        var baseName = keyed ? $"MQTTnet_{connectionName}" : "MQTTnet";
+        var healthCheckName = GetUniqueHealthCheckName(builder, baseName);
+
+        builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+            healthCheckName,
+            services => new MQTTnetBrokerHealthCheck(settings, connectionName, services.GetRequiredService<ILogger<MQTTnetBrokerHealthCheck>>()),
+            failureStatus: HealthStatus.Unhealthy,
+            tags: null,
+            timeout: settings.HealthCheckTimeout));
     }
 
     /// <summary>
