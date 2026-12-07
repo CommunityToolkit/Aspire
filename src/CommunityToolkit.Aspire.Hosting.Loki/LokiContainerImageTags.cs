@@ -6,5 +6,5 @@ internal static class LokiContainerImageTags
 
     public const string Image = "grafana/loki";
 
-    public const string Tag = "3.6";
+    public const string Tag = "3.7";
 }

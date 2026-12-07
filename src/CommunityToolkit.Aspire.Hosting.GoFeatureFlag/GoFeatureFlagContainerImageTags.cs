@@ -7,5 +7,5 @@ internal static class GoFeatureFlagContainerImageTags
 {
     public const string Registry = "docker.io";
     public const string Image = "gofeatureflag/go-feature-flag";
-    public const string Tag = "v1.55.3";
+    public const string Tag = "v1.59.1";
 }

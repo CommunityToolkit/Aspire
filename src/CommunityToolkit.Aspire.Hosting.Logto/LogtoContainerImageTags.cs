@@ -11,6 +11,6 @@ internal static class LogtoContainerImageTags
     /// <summary>svhd/logto</summary>
     public const string Image = "svhd/logto";
 
-    /// <summary>1.43</summary>
-    public const string Tag = "1.43";
+    /// <summary>1.46</summary>
+    public const string Tag = "1.46";
 }
