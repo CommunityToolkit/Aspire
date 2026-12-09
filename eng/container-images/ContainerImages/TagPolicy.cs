@@ -63,6 +63,11 @@ internal sealed partial record ReleaseTag(string Text, string Prefix, int[] Part
         && (Parts[0] != 0 || Parts.Length < 2 || Parts[1] == candidate.Parts[1])
         && (candidate.CompareTo(this) > 0 || candidate.Text == Text);
 
+    // Same tag shape and newer, but beyond the automatic boundary (next major, or next minor for 0.x).
+    internal bool IsNewerReleaseLine(ReleaseTag candidate) =>
+        Prefix == candidate.Prefix && Suffix == candidate.Suffix && Parts.Length == candidate.Parts.Length
+        && candidate.CompareTo(this) > 0 && !Accepts(candidate);
+
     [GeneratedRegex(@"^(?<prefix>v?)(?<version>\d+(?:\.\d+){0,2})(?<suffix>-[a-zA-Z][a-zA-Z0-9.-]*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex ReleaseTagRegex();
     [GeneratedRegex(@"^-k3s(?<build>\d+)$")]
@@ -83,6 +88,7 @@ internal static class TagPolicy
     {
         "K6ContainerImageTags" => [tag, $"{tag}-with-browser"],
         "SurrealDbContainerImageTags" => [tag, $"{tag}-dev"],
+        "OllamaContainerImageTags" => [tag, $"{tag}-rocm"],
         _ => [tag]
     };
 

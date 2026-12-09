@@ -1,13 +1,18 @@
 namespace ContainerImages;
 
 internal sealed record ImageUpdate(ImageDefault Image, string Tag);
-internal sealed record UpdatePlan(IReadOnlyList<ImageUpdate> Updates, IReadOnlyList<string> Status);
+internal sealed record ReleaseLine(ImageDefault Image, string Tag, IReadOnlyList<string> CoordinatedWith);
+internal sealed record UpdatePlan(IReadOnlyList<ImageUpdate> Updates, IReadOnlyList<string> Status, IReadOnlyList<ReleaseLine> ReleaseLines);
 
 internal sealed class ImageUpdater(IRegistryClient registry)
 {
+    // Bounds registry/platform lookups for advisory release lines that keep failing verification.
+    private const int MaxReleaseLineCandidates = 10;
+
     internal async Task<UpdatePlan> PlanAsync(IReadOnlyList<ImageDefault> images, CancellationToken cancellationToken)
     {
         var available = new Dictionary<string, IReadOnlyList<string>>();
+        var newerLines = new Dictionary<string, IReadOnlyList<string>>();
         var status = new List<string>
         {
             "Excluded: Perl publishing base images (not container resources).",
@@ -24,9 +29,11 @@ internal sealed class ImageUpdater(IRegistryClient registry)
 
             Console.WriteLine($"Querying {image.Reference}");
             var current = ReleaseTag.Parse(image.Tag)!;
-            available[image.Type] = (await registry.TagsAsync(image, cancellationToken))
-                .Select(ReleaseTag.Parse).OfType<ReleaseTag>().Where(current.Accepts)
-                .OrderByDescending(t => t).ThenBy(t => t.Text, StringComparer.Ordinal).Select(t => t.Text).ToArray();
+            var published = (await registry.TagsAsync(image, cancellationToken))
+                .Select(ReleaseTag.Parse).OfType<ReleaseTag>()
+                .OrderByDescending(t => t).ThenBy(t => t.Text, StringComparer.Ordinal).ToArray();
+            available[image.Type] = published.Where(current.Accepts).Select(t => t.Text).ToArray();
+            newerLines[image.Type] = published.Where(current.IsNewerReleaseLine).Select(t => t.Text).ToArray();
         }
 
         var updates = new List<ImageUpdate>();
@@ -69,7 +76,40 @@ internal sealed class ImageUpdater(IRegistryClient registry)
 
         Record(server, selectedServer, updates, status);
         Record(kubectl, selectedKubectl, updates, status);
-        return new(updates, status);
+        return new(updates, status, await FindReleaseLinesAsync(images, newerLines, status, cancellationToken));
+    }
+
+    // Advisory only: never rewrites source. Coordinated images must share one verified tag.
+    private async Task<IReadOnlyList<ReleaseLine>> FindReleaseLinesAsync(
+        IReadOnlyList<ImageDefault> images, Dictionary<string, IReadOnlyList<string>> newerLines, List<string> status, CancellationToken cancellationToken)
+    {
+        var lines = new List<ReleaseLine>();
+        foreach (var group in images.Where(i => newerLines.ContainsKey(i.Type)).GroupBy(TagPolicy.Group))
+        {
+            var members = group.ToArray();
+            var candidates = newerLines[members[0].Type]
+                .Where(t => members.All(m => newerLines[m.Type].Contains(t, StringComparer.Ordinal)))
+                .Take(MaxReleaseLineCandidates).ToArray();
+            if (candidates.Length == 0)
+            {
+                continue;
+            }
+
+            // Rejections outside the boundary are not actionable, so keep them out of the report.
+            var selected = await SelectAsync(members, candidates, [], cancellationToken);
+            if (selected is null)
+            {
+                status.Add($"Newer release line unverified: {string.Join(", ", members.Select(m => m.Reference))} (newest `{candidates[0]}` failed tag/variant/platform checks).");
+                continue;
+            }
+
+            foreach (var image in members)
+            {
+                lines.Add(new(image, selected, members.Where(m => m != image).Select(m => $"{m.Registry}/{m.Image}").ToArray()));
+            }
+        }
+
+        return lines;
     }
 
     private async Task<string?> SelectAsync(ImageDefault[] members, IEnumerable<string> candidates, List<string> status, CancellationToken cancellationToken)
