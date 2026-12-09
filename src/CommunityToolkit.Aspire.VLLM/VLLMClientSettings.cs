@@ -43,6 +43,15 @@ public sealed class VLLMClientSettings
     public int? HealthCheckTimeout { get; set; }
 
     /// <summary>
+    /// Gets or sets the timeout for each request to the vLLM server.
+    /// </summary>
+    /// <remarks>
+    /// When <see langword="null"/>, the OpenAI client default of 100 seconds is used. Self-hosted models can take longer than that
+    /// to answer, for example on CPU, for long generations, or while a server scaled to zero is starting.
+    /// </remarks>
+    public TimeSpan? NetworkTimeout { get; set; }
+
+    /// <summary>
     /// Gets or sets a boolean value that indicates whether the OpenTelemetry tracing is disabled or not.
     /// </summary>
     /// <value>

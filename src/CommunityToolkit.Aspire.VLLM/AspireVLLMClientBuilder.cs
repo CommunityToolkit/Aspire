@@ -70,7 +70,8 @@ public sealed class AspireVLLMClientBuilder
                 $"the '{AspireVLLMExtensions.DefaultConfigSectionName}:{ConnectionName}:Model' configuration value, or the 'Model' connection string value.");
 
     /// <summary>
-    /// Creates an <see cref="OpenAIClient"/> for the vLLM <c>/v1</c> endpoint, using a placeholder API key when none is configured.
+    /// Creates an <see cref="OpenAIClient"/> for the vLLM <c>/v1</c> endpoint, using a placeholder API key when none is configured
+    /// and applying <see cref="VLLMClientSettings.NetworkTimeout"/> when set.
     /// </summary>
     /// <returns>An OpenAI client that targets the vLLM server.</returns>
     internal OpenAIClient CreateOpenAIClient()
@@ -78,7 +79,13 @@ public sealed class AspireVLLMClientBuilder
         var apiKey = string.IsNullOrEmpty(Settings.Key) ? VLLMClientSettings.PlaceholderApiKey : Settings.Key;
         var endpoint = new Uri($"{Settings.Endpoint!.AbsoluteUri.TrimEnd('/')}/v1");
 
-        return new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = endpoint });
+        var options = new OpenAIClientOptions { Endpoint = endpoint };
+        if (Settings.NetworkTimeout is { } networkTimeout)
+        {
+            options.NetworkTimeout = networkTimeout;
+        }
+
+        return new OpenAIClient(new ApiKeyCredential(apiKey), options);
     }
 
     /// <summary>
