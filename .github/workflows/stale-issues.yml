@@ -49,6 +49,8 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           days-before-stale: 10
           days-before-close: 7
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
           enable-statistics: true
           any-of-issue-labels: "Question,Resolved"
           exempt-all-assignees: true
