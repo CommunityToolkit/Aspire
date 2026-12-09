@@ -7,12 +7,19 @@
     <Error Text="The supplied Version for packaging does not match what version has been used. Expected: '$(AspireMajorVersion).$(ToolkitMinorVersion).$(ToolkitPatchVersion)-$(ToolkitPreviewVersion)', received: '$(PackageVersion)'" Condition="'$(PackageVersion)' != '$(AspireMajorVersion).$(ToolkitMinorVersion).$(ToolkitPatchVersion)-$(ToolkitPreviewVersion)'" />
   </Target>
 
+  <!--
+    Preview packages get a timestamp suffix. This hooks GetPackageVersionDependsOn so the suffix is applied both when
+    the project is packed and when another project resolves its version for a ProjectReference package dependency.
+    Pass PreviewVersionTimestamp to keep the suffix consistent across all projects in a pack.
+  -->
+  <PropertyGroup Condition=" '$(ReleaseBuild)' == 'true' and '$(IsPreview)' == 'true' ">
+    <GetPackageVersionDependsOn>$(GetPackageVersionDependsOn);EnsurePreviewVersionSet</GetPackageVersionDependsOn>
+  </PropertyGroup>
+
   <Target Name="EnsurePreviewVersionSet" BeforeTargets="GenerateNuspec" Condition=" $(ReleaseBuild) == 'true' and '$(IsPreview)' == 'true' ">
-    <!--
-      Preview package suffixes
-    -->
     <PropertyGroup>
-      <_VersionSuffix>$([System.DateTime]::Now.ToString(yyMMdd-HHmm))</_VersionSuffix>
+      <_VersionSuffix>$(PreviewVersionTimestamp)</_VersionSuffix>
+      <_VersionSuffix Condition="'$(_VersionSuffix)' == ''">$([System.DateTime]::Now.ToString(yyMMdd-HHmm))</_VersionSuffix>
       <ToolkitPreviewVersion>$(ToolkitPreviewVersion).$(_VersionSuffix)</ToolkitPreviewVersion>
       <PackageVersion>$(PackageVersion)-$(ToolkitPreviewVersion)</PackageVersion>
     </PropertyGroup>
