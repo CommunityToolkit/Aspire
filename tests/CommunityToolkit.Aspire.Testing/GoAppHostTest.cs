@@ -19,6 +19,9 @@ public static class GoAppHostTest
 
         string repoRoot = Path.GetFullPath(Path.Combine("..", "..", "..", "..", ".."));
         string appHostDirectory = Path.Combine(repoRoot, "examples", exampleName, appHostProject);
+        // The TypeScript AppHost test of the same project builds the same integration (see PolyglotAppHostLock).
+        using var appHostLock = await PolyglotAppHostLock.AcquireAsync(cancellationToken);
+
         string aspire = OperatingSystem.IsWindows() ? "cmd.exe" : "aspire";
         string[] aspirePrefix = OperatingSystem.IsWindows() ? ["/d", "/c", "aspire"] : [];
         await ProcessTestUtilities.RunProcessAsync(aspire, [.. aspirePrefix, "restore", "--apphost", "apphost.go", "--non-interactive"], appHostDirectory, cancellationToken);
