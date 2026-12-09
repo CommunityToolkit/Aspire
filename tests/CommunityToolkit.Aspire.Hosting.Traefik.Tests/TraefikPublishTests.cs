@@ -42,7 +42,7 @@ public class TraefikPublishTests(ITestOutputHelper testOutputHelper)
         var apiEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(api.Resource, DistributedApplicationOperation.Publish);
         var workerEnvironment = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(worker.Resource, DistributedApplicationOperation.Publish);
 
-        Assert.Equal(["ASPIRE_TRAEFIK_TARGET_PORT_API"], apiEnvironment.Keys.Where(k => k.StartsWith("ASPIRE_TRAEFIK_", StringComparison.Ordinal)));
+        Assert.Equal(["ASPIRE_TRAEFIK_TARGET_PORT_HTTP_API"], apiEnvironment.Keys.Where(k => k.StartsWith("ASPIRE_TRAEFIK_", StringComparison.Ordinal)));
         Assert.Empty(workerEnvironment);
         Assert.Empty(worker.Resource.Annotations.OfType<DockerComposeServiceCustomizationAnnotation>());
     }

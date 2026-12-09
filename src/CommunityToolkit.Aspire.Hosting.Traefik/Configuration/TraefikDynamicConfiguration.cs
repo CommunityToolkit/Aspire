@@ -113,7 +113,7 @@ internal static class TraefikDynamicConfiguration
             http.Routers[route.RouterName] = new HttpRouter
             {
                 Rule = await TraefikRouteRule.Build(route.Options).GetValueAsync(context, cancellationToken).ConfigureAwait(false) ?? string.Empty,
-                EntryPoints = [route.Options.EntryPoint ?? defaults.EntryPointName],
+                EntryPoints = [traefik.GetRunEntryPoint(route.Options.EntryPoint) ?? defaults.EntryPointName],
                 Service = route.RouterName,
                 Priority = route.Options.Priority,
                 Middlewares = route.Middlewares.Count > 0 ? [.. route.Middlewares.Select(m => m.Name)] : null,
@@ -315,6 +315,22 @@ internal static class TraefikDynamicConfiguration
             .WithQuotingNecessaryStrings()
             .Build();
 
-        return serializer.Serialize(document);
+        return EscapeTemplate(serializer.Serialize(document));
     }
+
+    /// <summary>
+    /// Escapes the Go template delimiters in generated configuration, so Traefik passes values such as a header value
+    /// of <c>{{ .Foo }}</c> through as written.
+    /// </summary>
+    /// <param name="content">The generated YAML.</param>
+    /// <returns>The YAML with every <c>{{</c> written as the template action <c>{{"{{"}}</c>.</returns>
+    /// <remarks>
+    /// Traefik's file provider renders every file it reads as a Go template, which <see cref="TlsFileContent"/> relies on.
+    /// User values such as rules, header values, and regular expressions are written to the generated file as they are,
+    /// and a <c>{{</c> in one of them would be evaluated, or make the whole file fail to render. Only <c>{{</c> starts an
+    /// action; a <c>}}</c> outside one is text.
+    /// See <see href="https://doc.traefik.io/traefik/reference/install-configuration/providers/others/file/#go-templating"/>.
+    /// </remarks>
+    internal static string EscapeTemplate(string content) =>
+        content.Replace("{{", "{{\"{{\"}}", StringComparison.Ordinal);
 }

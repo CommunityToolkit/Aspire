@@ -246,9 +246,11 @@ public static class TraefikForwardAuthExtensions
             args.Add("--code-challenge-method=S256");
 
             // One cookie serves every protected host, so it is only Secure when none of them is plain HTTP, for example
-            // when HTTPS is Traefik's default but a route sets EntryPoint to `web`.
+            // when HTTPS is Traefik's default but a route sets EntryPoint to `web`. Every protected route is recorded
+            // (see TraefikRoutingSubscriber), so with at least one of them, none being plain HTTP means all are HTTPS,
+            // even on a custom `https` entry point without WithLetsEncrypt. Without any, Traefik's default decides.
             var isSecure = options.CookieSecure ?? (!middleware.Resource.ProtectsPlainHttp
-                && traefik.GetRouteDefaults(context.ExecutionContext.IsPublishMode).IsSecure);
+                && (middleware.Resource.ProtectedHosts.Count > 0 || traefik.GetRouteDefaults(context.ExecutionContext.IsPublishMode).IsSecure));
             args.Add($"--cookie-secure={TraefikNames.ToLiteral(isSecure)}");
 
             if (options.CookieName is { } cookieName)

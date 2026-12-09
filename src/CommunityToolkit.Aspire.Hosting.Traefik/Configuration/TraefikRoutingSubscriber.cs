@@ -83,6 +83,18 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
         foreach (var resource in model.Resources)
         {
             var annotations = resource.Annotations.OfType<TraefikRouteAnnotation>().ToList();
+            var resourceMiddlewares = resource.Annotations.OfType<TraefikMiddlewareAnnotation>().Select(a => a.Middleware).ToList();
+
+            // Before skipping resources without HTTP routes: middlewares only apply to HTTP routes, so on a resource with
+            // only TCP or UDP routes they would be ignored, and the resource wouldn't be protected.
+            foreach (var middleware in resourceMiddlewares)
+            {
+                if (!annotations.Any(a => a.Traefik == middleware.Parent))
+                {
+                    throw new InvalidOperationException($"Resource '{resource.Name}' uses the Traefik middleware '{middleware.Name}' of '{middleware.Parent.Name}', but has no HTTP route through '{middleware.Parent.Name}'.");
+                }
+            }
+
             if (annotations.Count == 0)
             {
                 continue;
@@ -91,15 +103,6 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
             var resourceWithEndpoints = GetRoutedResource(resource);
             var deploysToDockerCompose = publishesToDockerCompose && DeploysToDockerCompose(model, resource);
             var routes = new List<TraefikRoute>(annotations.Count);
-            var resourceMiddlewares = resource.Annotations.OfType<TraefikMiddlewareAnnotation>().Select(a => a.Middleware).ToList();
-
-            foreach (var middleware in resourceMiddlewares)
-            {
-                if (!annotations.Any(a => a.Traefik == middleware.Parent))
-                {
-                    throw new InvalidOperationException($"Resource '{resource.Name}' uses the Traefik middleware '{middleware.Name}' of '{middleware.Parent.Name}', but has no route through '{middleware.Parent.Name}'.");
-                }
-            }
 
             for (var i = 0; i < annotations.Count; i++)
             {
@@ -123,10 +126,11 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
                 }
 
                 // Traefik only logs a router whose entry point is missing or listens for UDP, and the route answers 404,
-                // so check it here like the TCP and UDP routes. An external Traefik's entry points aren't known.
+                // so check it here like the TCP and UDP routes. An external Traefik's entry points aren't known, and in
+                // run mode they map to the managed container's (see TraefikResource.GetRunEntryPoint).
                 if (annotation.Options.EntryPoint is { } entryPoint && (!isPublishMode || annotation.Traefik.PublishExternal is null))
                 {
-                    ValidateEntryPoint(annotation.Traefik, resource, routerName, entryPoint, "HTTP", isUdp: false);
+                    ValidateEntryPoint(annotation.Traefik, resource, routerName, isPublishMode ? entryPoint : annotation.Traefik.GetRunEntryPoint(entryPoint)!, "HTTP", isUdp: false);
                 }
 
                 var endpoint = ResolveEndpoint(resourceWithEndpoints, annotation.Options.EndpointName);
@@ -286,6 +290,9 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
                 PathPrefix = middleware.OAuth2ProxyPrefix,
                 Priority = TraefikForwardAuthExtensions.SignInRoutePriority,
                 EntryPoint = entryPoint,
+                // A route's own resolver turns on TLS for its router, so the sign-in router on the same entry point
+                // needs it too, or the HTTPS callback would only match the protected router.
+                CertResolver = protectedRoute.CertResolver,
                 RouterName = $"{proxy.Name}-{signInRoutes.Count + 1}",
             }, isSignInRoute: true));
         }

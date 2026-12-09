@@ -99,8 +99,8 @@ public class TraefikRoutingTests(ITestOutputHelper testOutputHelper)
 
         var env = await EnvironmentVariableEvaluator.GetEnvironmentVariablesAsync(traefik.Resource, DistributedApplicationOperation.Run, app.Services);
 
-        Assert.Equal("http://whoami:80", env["ASPIRE_TRAEFIK_BACKEND_WHOAMI"]);
-        Assert.Equal("http://host.docker.internal:5123", env["ASPIRE_TRAEFIK_BACKEND_API_V1"]);
+        Assert.Equal("http://whoami:80", env["ASPIRE_TRAEFIK_BACKEND_HTTP_WHOAMI"]);
+        Assert.Equal("http://host.docker.internal:5123", env["ASPIRE_TRAEFIK_BACKEND_HTTP_API_V1"]);
     }
 
     [Fact]
@@ -393,7 +393,7 @@ public class TraefikRoutingTests(ITestOutputHelper testOutputHelper)
         traefik.WithHostHttpsPort(8443);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await url.GetValueAsync(CancellationToken.None));
-        Assert.Equal("A Traefik URL of 'traefik' was built for the standard port, but its entry point is now published on port 8443. Configure Traefik's ports and entry points (WithHostPort, WithHostHttpsPort, WithEntryPoint, WithExternalEntryPoint) before calling GetTraefikUrl.", exception.Message);
+        Assert.Equal("A Traefik URL of 'traefik' was built for the standard port, but its entry point is now published on port 8443. Configure Traefik's ports and entry points (WithHostPort, WithHostHttpsPort, WithEntryPoint, WithExternalEntryPoint, PublishAsExternal) before calling GetTraefikUrl.", exception.Message);
     }
 
     [Theory]

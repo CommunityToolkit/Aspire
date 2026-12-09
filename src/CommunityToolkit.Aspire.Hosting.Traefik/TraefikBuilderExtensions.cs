@@ -155,12 +155,13 @@ public static partial class TraefikBuilderExtensions
                     // process (project, executable) reachable from the container network when a container
                     // references it in its environment or arguments, and the dynamic configuration file isn't
                     // one of those. The values also show the resolved backend addresses in the dashboard.
+                    // HTTP, TCP, and UDP routers have their own namespaces, so their names can repeat each other's, and
+                    // the protocol is part of the variable name.
                     foreach (var route in resource.Routes)
                     {
-                        context.EnvironmentVariables[$"{BackendVariablePrefix}{TraefikNames.ToEnvironmentName(route.RouterName)}"] = route.Endpoint;
+                        context.EnvironmentVariables[$"{BackendVariablePrefix}HTTP_{TraefikNames.ToEnvironmentName(route.RouterName)}"] = route.Endpoint;
                     }
 
-                    // TCP and UDP routers have their own namespaces, so their names can repeat an HTTP router's.
                     foreach (var route in resource.TransportRoutes)
                     {
                         context.EnvironmentVariables[$"{BackendVariablePrefix}{route.Protocol.ToUpperInvariant()}_{TraefikNames.ToEnvironmentName(route.RouterName)}"] =
@@ -303,7 +304,10 @@ public static partial class TraefikBuilderExtensions
 
         ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
 
-        if (name is TraefikResource.WebEntryPointName or TraefikResource.WebSecureEntryPointName or TraefikResource.TraefikEntryPointName)
+        // Traefik matches the keys of its static configuration case-insensitively, so `WebSecure` is `websecure`.
+        if (string.Equals(name, TraefikResource.WebEntryPointName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, TraefikResource.WebSecureEntryPointName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, TraefikResource.TraefikEntryPointName, StringComparison.OrdinalIgnoreCase))
         {
             throw new ArgumentException($"The entry point name '{name}' is reserved by the Traefik integration.", nameof(name));
         }
@@ -757,8 +761,9 @@ public static partial class TraefikBuilderExtensions
     /// Describing an entry point again replaces the description.
     /// </para>
     /// <para>
-    /// The description only applies at publish time while the resource is published as external. It doesn't
-    /// configure the external Traefik, and it has no effect in run mode, where Aspire runs its own Traefik.
+    /// The description applies at publish time while the resource is published as external. It doesn't configure the
+    /// external Traefik. In run mode, where Aspire runs its own Traefik, a route that names a described entry point
+    /// uses <c>websecure</c> when the entry point is TLS and <c>WithLetsEncrypt</c> is called, and <c>web</c> otherwise.
     /// </para>
     /// </remarks>
     /// <example>
@@ -835,16 +840,23 @@ public static partial class TraefikBuilderExtensions
         // A union parameter can't have a string default, so null stands for the `websecure` default of the C# API.
         return builder.PublishAsExternal(
             network,
-            ToExpression(entryPoint, nameof(entryPoint)) ?? ReferenceExpression.Create($"{TraefikResource.WebSecureEntryPointName}"),
-            ToExpression(certResolver, nameof(certResolver)));
+            ToExpression(entryPoint, "entry point name", nameof(entryPoint)) ?? ReferenceExpression.Create($"{TraefikResource.WebSecureEntryPointName}"),
+            ToExpression(certResolver, "certificate resolver name", nameof(certResolver)));
 
-        static ReferenceExpression? ToExpression(object? value, string parameterName) => value switch
+        // A string is validated like in the string overload of PublishAsExternal, because it goes into the labels as is.
+        static ReferenceExpression? ToExpression(object? value, string kind, string parameterName) => value switch
         {
             null => null,
-            string text => ReferenceExpression.Create($"{text}"),
+            string text => Validated(text, kind, parameterName),
             ReferenceExpression expression => expression,
             _ => throw new ArgumentException($"Unsupported type '{value.GetType().Name}'. Expected a string or a reference expression.", parameterName),
         };
+
+        static ReferenceExpression Validated(string text, string kind, string parameterName)
+        {
+            TraefikNames.ThrowIfInvalidName(text, kind, parameterName);
+            return ReferenceExpression.Create($"{text}");
+        }
     }
 
     /// <summary>
@@ -857,39 +869,48 @@ public static partial class TraefikBuilderExtensions
     /// </remarks>
     private static void SetUdpPortProtocols(TraefikResource traefik, Service service)
     {
+        var endpoints = traefik.Annotations.OfType<EndpointAnnotation>().ToList();
+
         foreach (var entryPoint in traefik.CustomEntryPoints.Where(e => e.IsUdp))
         {
+            if (endpoints.FirstOrDefault(e => e.Name == entryPoint.Name) is not { } endpoint)
+            {
+                continue;
+            }
+
             var target = entryPoint.TargetPort.ToString(CultureInfo.InvariantCulture);
 
-            // The publisher writes one string for equal mappings, so a TCP entry point on the same container port shares
-            // it. Such a mapping is kept for TCP and the UDP one is added next to it.
-            var sharedWithTcp = entryPoint.TargetPort is TraefikResource.WebTargetPort or TraefikResource.WebSecureTargetPort or TraefikResource.TraefikTargetPort
-                || traefik.CustomEntryPoints.Any(e => !e.IsUdp && e.TargetPort == entryPoint.TargetPort);
+            // Only the mapping of this entry point's own host port: a TCP entry point on the same container port but
+            // another host port has a mapping that also ends in `:<target>`.
+            var udpMapping = endpoint.Port is { } hostPort
+                ? $"{hostPort.ToString(CultureInfo.InvariantCulture)}:{target}"
+                : target;
 
-            for (var i = 0; i < service.Ports.Count; i++)
+            // The publisher writes one string for equal mappings, so a TCP endpoint with the same host and container
+            // ports shares it. Such a mapping is kept for TCP and the UDP one is added next to it.
+            var sharedWithTcp = endpoints.Any(e => e.Protocol != ProtocolType.Udp && e.TargetPort == entryPoint.TargetPort && e.Port == endpoint.Port);
+
+            var index = service.Ports.IndexOf(udpMapping);
+            if (index < 0)
             {
-                var mapping = service.Ports[i];
-                if (mapping != target && !mapping.EndsWith($":{target}", StringComparison.Ordinal))
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                if (sharedWithTcp)
-                {
-                    service.Ports.Insert(++i, $"{mapping}/udp");
-                }
-                else
-                {
-                    service.Ports[i] = $"{mapping}/udp";
-                }
+            if (sharedWithTcp)
+            {
+                service.Ports.Insert(index + 1, $"{udpMapping}/udp");
+            }
+            else
+            {
+                service.Ports[index] = $"{udpMapping}/udp";
             }
         }
     }
 
     // The tag whose image SocketProxyPinnedSha256 identifies. The digest applies only while the default tag is still
     // this one, so updating DockerSocketProxyContainerImageTags.Tag can't pin the new tag to the old image's digest;
-    // update both together.
-    private const string SocketProxyPinnedVersion = "v0.5.0";
+    // update both together. A test fails while they differ, so an automated tag bump can't drop the pin silently.
+    internal const string SocketProxyPinnedVersion = "v0.5.0";
 
     // The digest of the multi-platform image index of SocketProxyPinnedVersion. The proxy holds the Docker socket, so the
     // image is pinned by digest: a tag can be pushed again, a digest can't. It comes from a third party

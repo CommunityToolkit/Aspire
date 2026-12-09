@@ -136,7 +136,7 @@ public class TraefikMiddlewareTests(ITestOutputHelper testOutputHelper)
         using var app = builder.Build();
 
         var exception = Assert.Throws<InvalidOperationException>(() => TraefikRoutingSubscriber.ApplyRoutes(app.Services.GetRequiredService<DistributedApplicationModel>(), isPublishMode: false));
-        Assert.Equal("Resource 'api' uses the Traefik middleware 'strip' of 'other', but has no route through 'other'.", exception.Message);
+        Assert.Equal("Resource 'api' uses the Traefik middleware 'strip' of 'other', but has no HTTP route through 'other'.", exception.Message);
     }
 
     [Fact]

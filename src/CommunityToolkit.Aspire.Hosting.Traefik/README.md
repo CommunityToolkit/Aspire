@@ -353,6 +353,8 @@ traefik.PublishAsExternal(network: "proxy", entryPoint: "https")
        .WithExternalEntryPoint("https", isTls: true, port: 8443);
 ```
 
+Routes can name these entry points, for example `route.EntryPoint = "http"`. In run mode, where Aspire runs its own Traefik, such a route uses `websecure` when the entry point is TLS and `WithLetsEncrypt` is called, and `web` otherwise.
+
 ## Other settings
 
 - `WithHostPort` / `WithHostHttpsPort` pin the host ports (random in run mode, 80 and 443 at publish time by default).

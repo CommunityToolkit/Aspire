@@ -202,15 +202,15 @@ internal static class TraefikDockerLabels
     /// publisher to the labels. See <see cref="AddTargetPortProbe"/>.
     /// </summary>
     /// <param name="route">The HTTP route.</param>
-    /// <returns>The variable name, for example <c>ASPIRE_TRAEFIK_TARGET_PORT_API</c>.</returns>
+    /// <returns>The variable name, for example <c>ASPIRE_TRAEFIK_TARGET_PORT_HTTP_API</c>.</returns>
+    /// <remarks>
+    /// The protocol is part of the name because HTTP, TCP, and UDP routers have their own namespaces, so their names can
+    /// repeat each other's. Without it, the HTTP router <c>tcp-db</c> and the TCP router <c>db</c> would share a variable.
+    /// </remarks>
     public static string GetTargetPortVariableName(TraefikRoute route) =>
-        $"{TargetPortVariablePrefix}{TraefikNames.ToEnvironmentName(route.RouterName)}";
+        $"{TargetPortVariablePrefix}HTTP_{TraefikNames.ToEnvironmentName(route.RouterName)}";
 
     /// <inheritdoc cref="GetTargetPortVariableName(TraefikRoute)"/>
-    /// <remarks>
-    /// The protocol is part of the name because TCP and UDP routers have their own namespaces, so their names can repeat
-    /// an HTTP router's.
-    /// </remarks>
     public static string GetTargetPortVariableName(TraefikTransportRoute route) =>
         $"{TargetPortVariablePrefix}{route.Protocol.ToUpperInvariant()}_{TraefikNames.ToEnvironmentName(route.RouterName)}";
 
@@ -291,11 +291,20 @@ internal static class TraefikDockerLabels
     /// </summary>
     /// <param name="middleware">The middleware.</param>
     /// <returns>The variable name of each value, keyed by the expression object.</returns>
-    public static Dictionary<ReferenceExpression, string> GetMiddlewareValueProbes(TraefikMiddlewareResource middleware) =>
-        middleware.Options.GetEndpointExpressions()
-            .Select((expression, i) => (expression, variable: GetMiddlewareValueVariableName(middleware, i + 1)))
-            // Options hold the expression objects themselves, so they are matched by reference.
-            .ToDictionary(p => p.expression, p => p.variable, (IEqualityComparer<ReferenceExpression>)ReferenceEqualityComparer.Instance);
+    public static Dictionary<ReferenceExpression, string> GetMiddlewareValueProbes(TraefikMiddlewareResource middleware)
+    {
+        // Options hold the expression objects themselves, so they are matched by reference.
+        var probes = new Dictionary<ReferenceExpression, string>(ReferenceEqualityComparer.Instance);
+        var index = 0;
+        foreach (var expression in middleware.Options.GetEndpointExpressions())
+        {
+            // The same expression can be used in several options. The index still counts every use, so the variable
+            // names match the ones of run mode (see AddTraefik).
+            probes.TryAdd(expression, GetMiddlewareValueVariableName(middleware, ++index));
+        }
+
+        return probes;
+    }
 
     /// <summary>
     /// Renders <paramref name="expression"/> for a Docker Compose file: parameter references become <c>${VAR}</c>

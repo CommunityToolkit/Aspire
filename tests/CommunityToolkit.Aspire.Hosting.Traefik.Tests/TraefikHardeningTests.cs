@@ -135,6 +135,14 @@ public class TraefikHardeningTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void DockerSocketProxyDigestIsUpdatedWithTheDefaultTag()
+    {
+        // The image updater bumps DockerSocketProxyContainerImageTags.Tag on its own. The digest is only applied to
+        // SocketProxyPinnedVersion, so a bumped tag would quietly drop the pin. Update the digest and the version with it.
+        Assert.Equal(TraefikBuilderExtensions.SocketProxyPinnedVersion, DockerSocketProxyContainerImageTags.Tag);
+    }
+
+    [Fact]
     public void InvalidAccessLogOptionsThrow()
     {
         using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);

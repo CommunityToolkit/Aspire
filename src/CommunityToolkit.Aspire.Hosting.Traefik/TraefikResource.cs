@@ -293,6 +293,36 @@ public class TraefikResource(string name) : ContainerResource(name), IResourceWi
     }
 
     /// <summary>
+    /// Gets the entry point of the managed container that serves a route's entry point in run mode.
+    /// </summary>
+    /// <param name="entryPoint">The entry point the route names, or <see langword="null"/> for the default one.</param>
+    /// <returns>
+    /// <paramref name="entryPoint"/>, or, when it is an entry point of the external Traefik of <c>PublishAsExternal</c>
+    /// that the managed container doesn't have, <c>websecure</c> for a TLS entry point (when TLS is configured) and
+    /// <c>web</c> otherwise.
+    /// </returns>
+    /// <remarks>
+    /// Run mode always runs the managed container, so a route that names an entry point of the external Traefik, such as
+    /// <c>http</c> or <c>https</c>, uses the closest entry point it has.
+    /// </remarks>
+    internal string? GetRunEntryPoint(string? entryPoint)
+    {
+        if (entryPoint is null || PublishExternal is not { } external || HasEntryPoint(entryPoint))
+        {
+            return entryPoint;
+        }
+
+        var described = ExternalEntryPoints.FirstOrDefault(e => e.Name == entryPoint);
+        if (described is null && TraefikNames.GetLiteral(external.EntryPoint) != entryPoint)
+        {
+            return entryPoint;
+        }
+
+        var isTls = described?.IsTls ?? entryPoint != WebEntryPointName;
+        return isTls && HasWebSecureEntryPoint ? WebSecureEntryPointName : WebEntryPointName;
+    }
+
+    /// <summary>
     /// Finds a certificate resolver added with <c>WithLetsEncrypt</c> by name.
     /// </summary>
     /// <param name="name">The resolver name.</param>

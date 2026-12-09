@@ -44,14 +44,19 @@ internal static class TraefikUrls
             builder.AppendLiteral(":");
             builder.AppendValueProvider(new HostPort(traefik, options));
         }
+        else if (options.EntryPoint is null && traefik.PublishExternal is null)
+        {
+            // The default entry point is `web` until WithLetsEncrypt adds `websecure`, which may happen after this call.
+            // The port of each candidate is taken now, and the one in use is chosen when the URL is evaluated.
+            builder.AppendValueProvider(ReferenceExpression.CreateConditional(
+                new DefaultEntryPointCondition(traefik, options, TraefikResource.WebSecureEntryPointName),
+                bool.TrueString,
+                BuildPublishPort(traefik, options, TraefikResource.WebSecureEntryPointName),
+                BuildPublishPort(traefik, options, TraefikResource.WebEntryPointName)));
+        }
         else
         {
-            var port = GetNonStandardPublishPort(traefik, options);
-            builder.AppendValueProvider(ReferenceExpression.CreateConditional(
-                new PublishPortCondition(traefik, options, port),
-                bool.TrueString,
-                port is null ? ReferenceExpression.Empty : ReferenceExpression.Create($":{port.Value.ToString(CultureInfo.InvariantCulture)}"),
-                ReferenceExpression.Empty));
+            builder.AppendValueProvider(BuildPublishPort(traefik, options, GetPublishEntryPoint(traefik, options)));
         }
 
         if ((options.PathPrefix ?? options.Path) is { } path)
@@ -78,7 +83,8 @@ internal static class TraefikUrls
             return true;
         }
 
-        return options.EntryPoint is { } entryPoint
+        var routeEntryPoint = isPublishMode ? options.EntryPoint : traefik.GetRunEntryPoint(options.EntryPoint);
+        return routeEntryPoint is { } entryPoint
             ? traefik.IsTlsEntryPoint(entryPoint, isPublishMode)
             : traefik.GetRouteDefaults(isPublishMode).IsSecure;
     }
@@ -89,16 +95,60 @@ internal static class TraefikUrls
     /// <param name="traefik">The Traefik the route targets.</param>
     /// <param name="options">The route options.</param>
     /// <returns>The port, or <see langword="null"/> for the standard port or a parameterized entry point.</returns>
-    public static int? GetNonStandardPublishPort(TraefikResource traefik, TraefikRouteOptions options)
+    public static int? GetNonStandardPublishPort(TraefikResource traefik, TraefikRouteOptions options) =>
+        GetNonStandardPublishPort(traefik, options, GetPublishEntryPoint(traefik, options));
+
+    /// <summary>
+    /// Gets the entry point a route uses at publish time.
+    /// </summary>
+    /// <param name="traefik">The Traefik the route targets.</param>
+    /// <param name="options">The route options.</param>
+    /// <returns>The entry point name, or <see langword="null"/> for a parameterized entry point.</returns>
+    private static string? GetPublishEntryPoint(TraefikResource traefik, TraefikRouteOptions options) =>
+        options.EntryPoint ?? TraefikNames.GetLiteral(traefik.GetRouteDefaults(isPublishMode: true).EntryPoint);
+
+    /// <summary>
+    /// Gets the public port of a route on <paramref name="entryPoint"/> at publish time when it isn't the standard
+    /// port of its scheme.
+    /// </summary>
+    private static int? GetNonStandardPublishPort(TraefikResource traefik, TraefikRouteOptions options, string? entryPoint)
     {
-        if ((options.EntryPoint ?? TraefikNames.GetLiteral(traefik.GetRouteDefaults(isPublishMode: true).EntryPoint)) is not { } entryPoint
-            || traefik.GetPublishPort(entryPoint) is not { } port)
+        if (entryPoint is null)
         {
             return null;
         }
 
-        var standardPort = IsSecure(traefik, options, isPublishMode: true) ? 443 : 80;
+        // `websecure` only gets an endpoint with WithLetsEncrypt, but WithHostHttpsPort may already have chosen its port.
+        var port = traefik.GetPublishPort(entryPoint);
+        if (port is null && entryPoint == TraefikResource.WebSecureEntryPointName && traefik.PublishExternal is null)
+        {
+            port = traefik.HostHttpsPort ?? TraefikResource.WebSecureTargetPort;
+        }
+
+        if (port is null)
+        {
+            return null;
+        }
+
+        // Like IsSecure, for a route on this entry point.
+        var secure = options.CertResolver is not null
+            || traefik.IsTlsEntryPoint(entryPoint, isPublishMode: true)
+            || (options.EntryPoint is null && traefik.PublishExternal?.CertResolver is not null);
+        var standardPort = secure ? 443 : 80;
         return port == standardPort ? null : port;
+    }
+
+    /// <summary>
+    /// Builds the port part of a publish-time URL, such as <c>:8443</c>, for a route on <paramref name="entryPoint"/>.
+    /// </summary>
+    private static ReferenceExpression BuildPublishPort(TraefikResource traefik, TraefikRouteOptions options, string? entryPoint)
+    {
+        var port = GetNonStandardPublishPort(traefik, options, entryPoint);
+        return ReferenceExpression.CreateConditional(
+            new PublishPortCondition(traefik, options, entryPoint, port),
+            bool.TrueString,
+            port is null ? ReferenceExpression.Empty : ReferenceExpression.Create($":{port.Value.ToString(CultureInfo.InvariantCulture)}"),
+            ReferenceExpression.Empty);
     }
 
     /// <summary>
@@ -131,27 +181,47 @@ internal static class TraefikUrls
     /// condition checks that the port hasn't changed since, so a URL built before <c>WithHostHttpsPort</c> fails
     /// instead of pointing at the wrong port.
     /// </remarks>
-    private sealed class PublishPortCondition(TraefikResource traefik, TraefikRouteOptions options, int? port) : IValueProvider, IManifestExpressionProvider
+    private sealed class PublishPortCondition(TraefikResource traefik, TraefikRouteOptions options, string? entryPoint, int? port) : IValueProvider, IManifestExpressionProvider
     {
         /// <inheritdoc />
         public string ValueExpression =>
-            $"traefik-port.{traefik.Name}.{options.EntryPoint ?? "default"}.{(port is { } value ? value.ToString(CultureInfo.InvariantCulture) : "standard")}";
+            $"traefik-port.{traefik.Name}.{options.EntryPoint ?? "default"}.{entryPoint ?? "parameter"}.{(port is { } value ? value.ToString(CultureInfo.InvariantCulture) : "standard")}";
 
         /// <inheritdoc />
         public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default)
         {
-            var currentPort = GetNonStandardPublishPort(traefik, options);
+            // The URL of a default route has a port for both `web` and `websecure`; only the one in use is checked.
+            if (GetPublishEntryPoint(traefik, options) != entryPoint)
+            {
+                return ValueTask.FromResult<string?>((port is not null).ToString());
+            }
+
+            var currentPort = GetNonStandardPublishPort(traefik, options, entryPoint);
             if (currentPort != port)
             {
                 throw new InvalidOperationException(
                     $"A Traefik URL of '{traefik.Name}' was built for {Describe(port)}, but its entry point is now published on {Describe(currentPort)}. " +
-                    "Configure Traefik's ports and entry points (WithHostPort, WithHostHttpsPort, WithEntryPoint, WithExternalEntryPoint) before calling GetTraefikUrl.");
+                    "Configure Traefik's ports and entry points (WithHostPort, WithHostHttpsPort, WithEntryPoint, WithExternalEntryPoint, PublishAsExternal) before calling GetTraefikUrl.");
             }
 
             return ValueTask.FromResult<string?>((port is not null).ToString());
 
             static string Describe(int? value) => value is { } number ? $"port {number.ToString(CultureInfo.InvariantCulture)}" : "the standard port";
         }
+    }
+
+    /// <summary>
+    /// <c>True</c> when a route without an entry point of its own uses <paramref name="entryPoint"/> at publish time,
+    /// read from Traefik's configuration when evaluated.
+    /// </summary>
+    private sealed class DefaultEntryPointCondition(TraefikResource traefik, TraefikRouteOptions options, string entryPoint) : IValueProvider, IManifestExpressionProvider
+    {
+        /// <inheritdoc />
+        public string ValueExpression => $"traefik-entrypoint.{traefik.Name}.{entryPoint}";
+
+        /// <inheritdoc />
+        public ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<string?>((GetPublishEntryPoint(traefik, options) == entryPoint).ToString());
     }
 
     /// <summary>
@@ -179,7 +249,7 @@ internal static class TraefikUrls
 
         private EndpointReferenceExpression GetPort()
         {
-            var entryPoint = options.EntryPoint ?? traefik.GetRouteDefaults(isPublishMode: false).EntryPointName;
+            var entryPoint = traefik.GetRunEntryPoint(options.EntryPoint) ?? traefik.GetRouteDefaults(isPublishMode: false).EntryPointName;
             return TraefikStaticConfiguration.GetHostEndpoint(traefik, entryPoint).Property(EndpointProperty.Port);
         }
     }
