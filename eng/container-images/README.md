@@ -8,15 +8,16 @@ Run these commands from the repository root using the SDK in `global.json`:
 dotnet build eng/container-images/ContainerImages.slnx
 dotnet run --project eng/container-images/ContainerImages.Tests
 dotnet run --project eng/container-images/ContainerImages -- validate --root .
-dotnet run --project eng/container-images/ContainerImages -- check --root . --report image-report.md
+dotnet run --project eng/container-images/ContainerImages -- check --root . --report image-report.md --release-lines release-lines.md
 dotnet run --project eng/container-images/ContainerImages -- update --root . --report image-report.md
 ```
 
 `validate` checks source conventions and policy without network access.
 `check` is a registry-backed dry run. `update` performs the same resolution before
-rewriting any source. Reports include updates, unchanged images, rejected candidates
-and explicit exclusions. Registry errors fail the run rather than appearing as
+rewriting any source. Reports include updates, unchanged images, rejected candidates,
+explicit exclusions and newer release lines. Registry errors fail the run rather than appearing as
 "already current"; a failed lookup cannot publish a partial update PR.
+`--release-lines` writes the tracking-issue body, or an empty file when none are found.
 
 ## Metadata and update policy
 
@@ -35,7 +36,7 @@ reviewers must still reject defaults hidden behind unrelated helpers or properti
   This does not migrate partial/rolling tags to immutable releases or detect retags.
 - Compare K3s build revisions numerically; keep kubectl on the selected server minor.
 - Select a common tag across Flare's four images and across vLLM/ROCm.
-- Verify derived k6 `-with-browser` and SurrealDb `-dev` tags.
+- Verify derived k6 `-with-browser`, SurrealDb `-dev` and Ollama `-rocm` tags.
 - Before updating, retain every runnable platform advertised by the current image
   (including variants). Read Docker Hub's upstream tag/platform metadata to avoid
   consuming anonymous manifest-pull quota; use OCI manifests/config metadata for
@@ -53,6 +54,16 @@ tag lists and bounded retries for throttling/server errors. Registry aliases who
 authentication challenge identifies Docker Hub (such as Redpanda's registry) also
 use Hub's public platform metadata. Private registries are not currently supported.
 
+## Newer release lines
+
+Tags beyond the automatic boundary (the next major, or the next minor for `0.x`) are
+reported but never applied. For each image or coordinated group, the newest such tag
+with the same prefix, suffix and precision is verified with the same derived-variant
+and baseline-platform checks as automatic updates (up to 10 candidates). Release
+candidates and other suffixes are ignored. Results appear in the report and in one
+rolling issue, "Container images: newer release lines available". Maintainers update
+these defaults manually after reviewing upstream release notes.
+
 ## Workflows
 
 `container-images-ci.yml` independently builds/tests on Linux and Windows and checks
@@ -68,6 +79,11 @@ Publication refuses to overwrite an update branch containing unexpected commits.
 Existing maintainer-written PR content is preserved outside bot-managed blocks.
 The report lists checks performed and explicitly notes that integration builds and
 runtime tests were not run by the updater.
+
+After every successful scan, including dry runs and paused updates, a separate job with
+only `issues: write` maintains the release-line issue. It creates the issue when needed,
+replaces its body when results change, and closes it when none remain. It only manages
+open issues created by `github-actions[bot]` that contain its hidden marker.
 
 No hosted bot account, organization installation, PAT or registry secret is needed.
 Enable **Allow GitHub Actions to create and approve pull requests** in repository

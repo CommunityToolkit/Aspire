@@ -54,6 +54,56 @@ public sealed class ImageUpdaterTests
         await Assert.ThrowsAsync<HttpRequestException>(() => new ImageUpdater(fake).PlanAsync(images, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ReportsVerifiedNewerReleaseLinesWithoutApplyingThem()
+    {
+        var ollama = Image("OllamaContainerImageTags", "0.34.4");
+        var webUi = Image("OpenWebUIContainerImageTags", "0.11.4");
+        var fake = new Registry();
+        fake.Tags[ollama.Type] = ["0.34.4", "0.40.20", "0.40.21", "0.40.22", "0.40.21-rocm", "0.41.0-rc1"];
+        fake.Absent.Add((ollama.Type, "0.40.22-rocm"));
+        fake.Tags[webUi.Type] = ["0.11.4", "0.11.5"];
+        var plan = await new ImageUpdater(fake).PlanAsync(
+            [ollama, webUi, Image("K3sContainerImageTags", "v1.36.4-k3s1"), Image("KubectlContainerImageTags", "1.36.4")], CancellationToken.None);
+
+        Assert.Equal("0.11.5", Assert.Single(plan.Updates).Tag);
+        var line = Assert.Single(plan.ReleaseLines);
+        Assert.Equal((ollama, "0.40.21"), (line.Image, line.Tag));
+        Assert.DoesNotContain(plan.Status, s => s.Contains("0.40.22", StringComparison.Ordinal));
+        var body = ReleaseLineReport.IssueBody(plan.ReleaseLines);
+        Assert.StartsWith(ReleaseLineReport.IssueMarker, body, StringComparison.Ordinal);
+        Assert.Contains("| `docker.io/example/ollamacontainerimagetags` (`OllamaContainerImageTags`) | `0.34.4` | `0.40.21` |  |", body, StringComparison.Ordinal);
+        Assert.Equal("", ReleaseLineReport.IssueBody([]));
+    }
+
+    [Fact]
+    public async Task CoordinatedReleaseLinesShareAVerifiedTag()
+    {
+        var api = Image("FlareApiContainerImageTags", "1.0.0");
+        var ingest = Image("FlareIngestContainerImageTags", "1.0.0");
+        var fake = new Registry();
+        fake.Tags[api.Type] = ["1.0.0", "2.0.0", "3.0.0"];
+        fake.Tags[ingest.Type] = ["1.0.0", "2.0.0"];
+        var plan = await new ImageUpdater(fake).PlanAsync(
+            [api, ingest, Image("K3sContainerImageTags", "v1.36.4-k3s1"), Image("KubectlContainerImageTags", "1.36.4")], CancellationToken.None);
+
+        Assert.All(plan.ReleaseLines, l => Assert.Equal("2.0.0", l.Tag));
+        Assert.Equal([$"{ingest.Registry}/{ingest.Image}"], plan.ReleaseLines.Single(l => l.Image == api).CoordinatedWith);
+    }
+
+    [Fact]
+    public async Task UnverifiedReleaseLinesAreNotedButNotReported()
+    {
+        var image = Image("ExampleContainerImageTags", "1.0.0");
+        var fake = new Registry { ReducedPlatform = (image.Type, "2.0.0") };
+        fake.Tags[image.Type] = ["1.0.0", "2.0.0"];
+        var plan = await new ImageUpdater(fake).PlanAsync(
+            [image, Image("K3sContainerImageTags", "v1.36.4-k3s1"), Image("KubectlContainerImageTags", "1.36.4")], CancellationToken.None);
+
+        Assert.Empty(plan.ReleaseLines);
+        Assert.Contains(plan.Status, s => s.StartsWith("Newer release line unverified:", StringComparison.Ordinal));
+    }
+
     private static ImageDefault Image(string type, string tag) => new("", type, "docker.io", $"example/{type.ToLowerInvariant()}", tag);
 
     private sealed class Registry : IRegistryClient
