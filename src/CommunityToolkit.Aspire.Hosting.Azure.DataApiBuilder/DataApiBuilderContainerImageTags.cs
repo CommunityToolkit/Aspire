@@ -4,5 +4,5 @@ internal static class DataApiBuilderContainerImageTags
 {
     public const string Registry = "mcr.microsoft.com";
     public const string Image = "azure-databases/data-api-builder";
-    public const string Tag = "2.0.12";
+    public const string Tag = "2.1.7";
 }

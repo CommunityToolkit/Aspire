@@ -11,6 +11,6 @@ internal static class UmamiContainerImageTags
     /// <summary>umamisoftware/umami</summary>
     public const string Image = "umamisoftware/umami";
 
-    /// <summary>3.4</summary>
-    public const string Tag = "3.4";
+    /// <summary>3.5</summary>
+    public const string Tag = "3.5";
 }

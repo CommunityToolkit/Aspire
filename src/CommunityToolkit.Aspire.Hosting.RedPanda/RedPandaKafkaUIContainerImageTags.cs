@@ -8,6 +8,6 @@ internal static class RedPandaKafkaUIContainerImageTags
     /// <summary>kafbat/kafka-ui</summary>
     public const string Image = "kafbat/kafka-ui";
 
-    /// <summary>v1.5.0</summary>
-    public const string Tag = "v1.5.0";
+    /// <summary>v1.5.1</summary>
+    public const string Tag = "v1.5.1";
 }

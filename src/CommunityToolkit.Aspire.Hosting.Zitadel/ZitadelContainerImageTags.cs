@@ -7,5 +7,5 @@ internal static class ZitadelContainerImageTags
 
     public const string Image = "zitadel/zitadel";
 
-    public const string Tag = "v4.16.2";
+    public const string Tag = "v4.21.0";
 }
