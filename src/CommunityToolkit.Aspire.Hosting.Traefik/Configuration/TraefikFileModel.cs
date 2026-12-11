@@ -71,10 +71,17 @@ internal static class TraefikFileModel
         public Dictionary<string, Dictionary<string, Dictionary<string, object>>> Middlewares { get; } = [];
 
         /// <summary>
-        /// Gets a value indicating whether the section has no routers, services or middlewares, so it can be left out.
+        /// The transports to HTTPS backends by name, which set how Traefik verifies their certificates.
+        /// </summary>
+        [YamlMember(Alias = "serversTransports", DefaultValuesHandling = DefaultValuesHandling.OmitEmptyCollections)]
+        public Dictionary<string, ServersTransport> ServersTransports { get; } = [];
+
+        /// <summary>
+        /// Gets a value indicating whether the section has no routers, services, middlewares or transports, so it can be
+        /// left out.
         /// </summary>
         [YamlIgnore]
-        public bool IsEmpty => Routers.Count == 0 && Services.Count == 0 && Middlewares.Count == 0;
+        public bool IsEmpty => Routers.Count == 0 && Services.Count == 0 && Middlewares.Count == 0 && ServersTransports.Count == 0;
     }
 
     /// <summary>
@@ -178,6 +185,37 @@ internal static class TraefikFileModel
         /// </summary>
         [YamlMember(Alias = "healthCheck")]
         public HealthCheck? HealthCheck { get; set; }
+
+        /// <summary>
+        /// The name of the transport to the backends, or <see langword="null"/> for Traefik's default one.
+        /// </summary>
+        [YamlMember(Alias = "serversTransport")]
+        public string? ServersTransport { get; set; }
+    }
+
+    /// <summary>
+    /// A transport to HTTPS backends.
+    /// </summary>
+    public sealed class ServersTransport
+    {
+        /// <summary>
+        /// The server name sent (SNI) and verified, or <see langword="null"/> for the host of the backend address.
+        /// </summary>
+        [YamlMember(Alias = "serverName")]
+        public string? ServerName { get; set; }
+
+        /// <summary>
+        /// Whether the backend's certificate is accepted without verification.
+        /// </summary>
+        [YamlMember(Alias = "insecureSkipVerify")]
+        public bool? InsecureSkipVerify { get; set; }
+
+        /// <summary>
+        /// The trusted certificate authorities. Traefik reads each item as PEM content or as the path of a PEM file in its
+        /// container.
+        /// </summary>
+        [YamlMember(Alias = "rootCAs")]
+        public string[]? RootCAs { get; set; }
     }
 
     /// <summary>

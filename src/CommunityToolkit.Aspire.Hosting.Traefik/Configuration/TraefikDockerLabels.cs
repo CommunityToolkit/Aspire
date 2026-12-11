@@ -52,14 +52,15 @@ internal static class TraefikDockerLabels
     public static void Apply(DockerComposeServiceResource composeService, Service service, TraefikRoute route, TraefikRouteDefaults defaults)
     {
         var labels = service.Labels;
-        var router = $"traefik.http.routers.{route.RouterName}";
-        var loadBalancer = $"traefik.http.services.{route.RouterName}.loadbalancer";
+        var name = defaults.GetName(route.RouterName);
+        var router = $"traefik.http.routers.{name}";
+        var loadBalancer = $"traefik.http.services.{name}.loadbalancer";
 
         labels[EnableLabel] = "true";
         AddInstanceLabel(labels, route.Traefik);
         labels[$"{router}.rule"] = ToComposeExpression(composeService, TraefikRouteRule.Build(route.Options));
         labels[$"{router}.entrypoints"] = route.Options.EntryPoint ?? ToComposeExpression(composeService, defaults.EntryPoint);
-        labels[$"{router}.service"] = route.RouterName;
+        labels[$"{router}.service"] = name;
 
         if (route.Options.Priority is int priority)
         {
@@ -86,12 +87,12 @@ internal static class TraefikDockerLabels
             // Middlewares are defined on every routed service that uses them, not on Traefik's own service, so the
             // same labels work for an external Traefik. Traefik accepts identical definitions from several
             // containers. Within the Docker provider a middleware is referenced without the `@docker` suffix.
-            labels[$"{router}.middlewares"] = string.Join(",", route.Middlewares.Select(m => m.Name));
+            labels[$"{router}.middlewares"] = string.Join(",", route.Middlewares.Select(m => defaults.GetName(m.Name)));
 
             // A chain refers to its members by name, so their definitions go along with it.
             foreach (var middleware in route.Middlewares.SelectMany(m => m.WithReferences()).Distinct())
             {
-                var definition = $"traefik.http.middlewares.{middleware.Name}.{middleware.Type}";
+                var definition = $"traefik.http.middlewares.{defaults.GetName(middleware.Name)}.{middleware.Type}";
                 if (middleware.Options.Count == 0)
                 {
                     // A middleware with only default options (for example `compress`) is declared with `=true`.
@@ -104,6 +105,21 @@ internal static class TraefikDockerLabels
                     probes.TryGetValue(expression, out var variable) && service.Environment.TryGetValue(variable, out var resolved)
                         ? resolved
                         : ToComposeExpression(composeService, expression));
+
+                // Options that name other middlewares or services get the prefix too: the members of an AddChain chain,
+                // and the service of the error-page route (see TraefikRoutingSubscriber.SetErrorPageServices).
+                if (defaults.NamePrefix is not null)
+                {
+                    if (middleware.References.Count > 0 && labels.ContainsKey($"{definition}.middlewares"))
+                    {
+                        labels[$"{definition}.middlewares"] = string.Join(",", middleware.References.Select(m => defaults.GetName(m.Name)));
+                    }
+
+                    if (middleware.ErrorPageResource is not null && labels.TryGetValue($"{definition}.service", out var errorService))
+                    {
+                        labels[$"{definition}.service"] = defaults.GetName(errorService);
+                    }
+                }
             }
         }
 
@@ -121,6 +137,13 @@ internal static class TraefikDockerLabels
         }
 
         TraefikLoadBalancer.AddLabels(labels, loadBalancer, TraefikLoadBalancer.Build(route));
+
+        if (route.Options.BackendTls is not null)
+        {
+            // Defined in the managed Traefik's own file (see TraefikDynamicConfiguration.GeneratePublish). An external
+            // Traefik can't get one; TraefikRoutingSubscriber rejects that.
+            labels[$"{loadBalancer}.serverstransport"] = $"{route.RouterName}@file";
+        }
 
         JoinNetwork(service, defaults);
     }
@@ -145,7 +168,8 @@ internal static class TraefikDockerLabels
     public static void Apply(DockerComposeServiceResource composeService, Service service, TraefikTransportRoute route, TraefikRouteDefaults defaults)
     {
         var labels = service.Labels;
-        var router = $"traefik.{route.Protocol}.routers.{route.RouterName}";
+        var name = defaults.GetName(route.RouterName);
+        var router = $"traefik.{route.Protocol}.routers.{name}";
 
         labels[EnableLabel] = "true";
         AddInstanceLabel(labels, route.Traefik);
@@ -180,8 +204,8 @@ internal static class TraefikDockerLabels
         }
 
         labels[$"{router}.entrypoints"] = route.EntryPoint;
-        labels[$"{router}.service"] = route.RouterName;
-        labels[$"traefik.{route.Protocol}.services.{route.RouterName}.loadbalancer.server.port"] =
+        labels[$"{router}.service"] = name;
+        labels[$"traefik.{route.Protocol}.services.{name}.loadbalancer.server.port"] =
             GetTargetPort(service, GetTargetPortVariableName(route), route.Endpoint, route.RouterName);
 
         JoinNetwork(service, defaults);

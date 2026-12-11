@@ -4,7 +4,9 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.EventEmitters;
 using static CommunityToolkit.Aspire.Hosting.Traefik.TraefikFileModel;
 
 namespace CommunityToolkit.Aspire.Hosting.Traefik;
@@ -30,8 +32,8 @@ namespace CommunityToolkit.Aspire.Hosting.Traefik;
 /// </code>
 /// See <see href="https://doc.traefik.io/traefik/reference/routing-configuration/http/routing/router/"/>.
 /// <para>
-/// At publish time routes are Docker labels instead, but entry-point middlewares and the dashboard router belong to
-/// Traefik itself, so a managed Traefik gets a smaller file with only those (see <see cref="GeneratePublish"/>).
+/// At publish time routes are Docker labels instead, but entry-point middlewares, the dashboard router, and backend
+/// transports can't be labels, so a managed Traefik gets a smaller file with only those (see <see cref="GeneratePublish"/>).
 /// </para>
 /// </remarks>
 internal static class TraefikDynamicConfiguration
@@ -133,6 +135,14 @@ internal static class TraefikDynamicConfiguration
 
             var loadBalancer = TraefikLoadBalancer.Build(route);
             loadBalancer.Servers = [new HttpServer { Url = url }];
+
+            if (route.Options.BackendTls is { } backendTls)
+            {
+                // Transports and services have separate namespaces, so the transport takes the route's name too.
+                http.ServersTransports[route.RouterName] = TraefikLoadBalancer.BuildServersTransport(backendTls, literal => literal);
+                loadBalancer.ServersTransport = route.RouterName;
+            }
+
             http.Services[route.RouterName] = new HttpService { LoadBalancer = loadBalancer };
         }
 
@@ -208,7 +218,7 @@ internal static class TraefikDynamicConfiguration
 
     /// <summary>
     /// Generates the dynamic configuration of a managed Traefik at publish time: its entry-point middlewares, the
-    /// dashboard router, and the middlewares they use.
+    /// dashboard router, the middlewares they use, and the transports of routes with backend TLS options.
     /// </summary>
     /// <param name="traefik">The managed Traefik.</param>
     /// <param name="composeService">The Docker Compose service resource of Traefik, which owns the placeholders.</param>
@@ -272,6 +282,16 @@ internal static class TraefikDynamicConfiguration
             http.Middlewares[middleware.Name] = new() { [middleware.Type] = options };
         }
 
+        // Docker labels can only reference a transport, so the transports of the routes are defined here, and the labels
+        // reference them with `@file` (see TraefikDockerLabels).
+        foreach (var route in traefik.Routes)
+        {
+            if (route.Options.BackendTls is { } backendTls)
+            {
+                http.ServersTransports[route.RouterName] = TraefikLoadBalancer.BuildServersTransport(backendTls, TraefikDockerLabels.EscapeLiteral);
+            }
+        }
+
         return Serialize(new Document { Http = http.IsEmpty ? null : http });
     }
 
@@ -313,6 +333,9 @@ internal static class TraefikDynamicConfiguration
             // Quote strings that YAML would read as another type, such as the string `port: "8443"` of redirectScheme
             // or a header value of `true`; Traefik's decoder doesn't convert an int into a string field.
             .WithQuotingNecessaryStrings()
+            // Line breaks are part of some values, such as the PEM certificates of a serversTransport, so multi-line
+            // strings are literal blocks: a folded block would turn the line breaks into spaces.
+            .WithEventEmitter(next => new LiteralMultilineEventEmitter(next))
             .Build();
 
         return EscapeTemplate(serializer.Serialize(document));
@@ -333,4 +356,21 @@ internal static class TraefikDynamicConfiguration
     /// </remarks>
     internal static string EscapeTemplate(string content) =>
         content.Replace("{{", "{{\"{{\"}}", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Writes strings that contain line breaks as literal blocks (<c>|</c>), which keep the line breaks as they are.
+    /// </summary>
+    private sealed class LiteralMultilineEventEmitter(IEventEmitter nextEmitter) : ChainedEventEmitter(nextEmitter)
+    {
+        /// <inheritdoc />
+        public override void Emit(ScalarEventInfo eventInfo, IEmitter emitter)
+        {
+            if (eventInfo.Source.Value is string text && text.Contains('\n', StringComparison.Ordinal))
+            {
+                eventInfo.Style = ScalarStyle.Literal;
+            }
+
+            base.Emit(eventInfo, emitter);
+        }
+    }
 }

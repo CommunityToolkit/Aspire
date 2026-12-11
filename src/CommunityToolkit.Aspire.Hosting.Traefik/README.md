@@ -43,7 +43,9 @@ Browsers resolve every `*.localhost` name to the local machine, so `http://api.d
 Routes are declared on the routed resource and work the same way in both modes:
 
 - **Run mode**: Traefik runs as a container. The routes are written to a file-provider configuration inside the container, and backends are reached from the container network, both containers and processes on the host (projects, executables). Traefik's traces and metrics are sent to the Aspire dashboard.
-- **Publish (Docker Compose)**: the routes become `traefik.*` labels on the routed services. Traefik discovers them through its Docker provider, with the Docker socket mounted read-only. Parameter values in host names stay `${VAR}` placeholders in the generated `.env` file. When the compose environment deploys its Aspire dashboard (the default), Traefik sends its traces and metrics there.
+- **Publish (Docker Compose)**: the routes become `traefik.*` labels on the routed services. Traefik discovers them through its Docker provider, which reads the Docker API through a filtering socket proxy (see [Security considerations](#security-considerations)). Parameter values in host names stay `${VAR}` placeholders in the generated `.env` file. When the compose environment deploys its Aspire dashboard (the default), Traefik sends its traces and metrics there.
+
+Publishing supports Docker Compose only (`AddDockerComposeEnvironment`). Resources deployed to another compute environment, such as Kubernetes, get no routes. See [Differences between run mode and publish](#differences-between-run-mode-and-publish) for the settings that behave differently.
 
 Use the overload with a callback for path-based routes, priorities, or a specific endpoint:
 
@@ -95,6 +97,33 @@ api.WithHttpProbe(ProbeType.Readiness, "/health")   // also Traefik's health che
 - **`PassHostHeader`**: `false` sends the backend's own address as the `Host` header instead of the client's.
 
 See [load balancing](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/).
+
+### HTTPS backends
+
+Traefik verifies an HTTPS backend's certificate against public certificate authorities and the backend's address, such as `api` on the Docker Compose network or `host.docker.internal` in run mode. A self-signed, internal, or development certificate fails that check, and the route answers `500`. Route to the plain HTTP endpoint where there is one, which is the default when the resource has an endpoint named `http`. Otherwise set `BackendTls`:
+
+```csharp
+api.WithTraefikRoute(traefik, route =>
+{
+    route.Host = ReferenceExpression.Create($"api.{domain}");
+    route.EndpointName = "https";
+    route.BackendTls = new TraefikBackendTlsOptions
+    {
+        ServerName = "api.internal",                          // a name in the backend's certificate
+        // InsecureSkipVerify = true,                         // development only
+    }.AddRootCertificateAuthority(internalCa);                // an X509Certificate2
+});
+```
+
+As in Traefik, each item of `RootCertificateAuthorities` is either PEM content or the absolute path of a PEM file, and is checked when the application starts. A path is read **inside the Traefik container**, not on the AppHost machine, so mount the file yourself. Aspire can't check that it exists: a missing file only shows up in Traefik's log, and the route answers `500`.
+
+```csharp
+traefik.WithBindMount("./certs", "/certs", isReadOnly: true);   // at publish time, a path on the deployment host
+
+route.BackendTls = new TraefikBackendTlsOptions { RootCertificateAuthorities = { "/certs/internal-ca.pem" } };
+```
+
+The options become a Traefik [serversTransport](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/serverstransport/) named after the route. Docker labels can't define one, so at publish time it goes into the managed Traefik's own file configuration, which the labels reference. With `PublishAsExternal` it throws at publish time: configure the transport on the external Traefik, for example with its static `serversTransport.rootCAs`.
 
 ### TCP and UDP routes
 
@@ -155,7 +184,7 @@ api.WithTraefikMiddleware(defaults, cors, traefik.AddRateLimit("rate", average: 
 
 `AddBasicAuth` takes one parameter per user, each holding an `htpasswd` entry (`htpasswd -nbB admin <password>`). This works in run mode and when published, and the plain password stays out of the deployment. Docker Compose interpolates `$` in `.env` values, which bcrypt hashes contain, so write the value in single quotes there: `ADMIN_HTPASSWD='admin:$2y$05$...'`.
 
-For local development, `AddBasicAuth(name, user, passwordParameter)` takes a plain password and hashes it with SHA1. It throws when publishing.
+For local development, `AddBasicAuth(name, user, passwordParameter)` takes a plain password and hashes it with SHA1. It throws when publishing, so a published AppHost uses the `htpasswd` overload, for example by choosing the overload with `builder.ExecutionContext.IsPublishMode`.
 
 ### Forward authentication
 
@@ -337,6 +366,15 @@ var traefik = builder.AddTraefik("traefik")
 
 At publish time no Traefik service is generated. The routed services get labels for the existing Traefik, join the `traefik` network, and the network is declared as external.
 
+Router, service, and middleware names come from resource names (or `RouterName`), and the external Traefik reads the labels of every container on the host. When another application that uses the same Traefik defines a router or middleware with the same name, for example `api`, Traefik reports the definitions as conflicting and drops them, and the routes of both applications stop working. Give each application its own prefix:
+
+```csharp
+traefik.PublishAsExternal(network: "traefik", entryPoint: "websecure", certResolver: "letsencrypt", namePrefix: "shop");
+// traefik.http.routers.shop-api.rule, traefik.http.middlewares.shop-headers.headers..., traefik.tcp.routers.shop-db...
+```
+
+The prefix applies to the generated names, including the members of chains added with `AddChain` and the service of `AddErrorPages`. Names that you write into option values yourself, for example with `AddMiddleware(...).WithOption("middlewares", ...)`, don't get it.
+
 When servers name their entry point or resolver differently, pass them as expressions; parameters become `${VAR}` placeholders in the labels. The network name must be a literal, because Docker Compose doesn't substitute variables in YAML keys.
 
 ```csharp
@@ -365,9 +403,27 @@ Routes can name these entry points, for example `route.EntryPoint = "http"`. In 
 - Traefik doesn't check for new versions or send usage statistics; the AppHost pins its image version.
 - Traefik reads its static configuration from command-line arguments, so `WithArgs(...)` adds any other setting.
 
+## Differences between run mode and publish
+
+The same AppHost code runs in both modes, but some settings only take effect in one of them:
+
+| Setting | `aspire run` | Publish (Docker Compose) |
+|---|---|---|
+| `WithLetsEncrypt` | No ACME issuance: Let's Encrypt can't reach a local machine. HTTPS uses the Aspire HTTPS certificate (the ASP.NET Core developer certificate). | Certificates are requested from Let's Encrypt and stored in a volume. |
+| `WithDnsChallenge`, `WithTlsDomain`, `WithAcmeCaServer` | Ignored. The DNS credentials aren't asked for. | Applied to the resolvers. |
+| `AddBasicAuth(name, user, password)` (plain password) | Works. | Throws. Use the `htpasswd` overload. |
+| Docker socket | Not used: Traefik reads a generated file. | Read through the socket proxy, or mounted with `WithoutDockerSocketProxy`. |
+| `PublishAsExternal` | Ignored: Aspire runs its own Traefik. | No Traefik service; labels for the external Traefik. Entry-point middlewares and `BackendTls` throw. |
+| Public URLs (`GetTraefikUrl`) | Include Traefik's host port, which is random unless pinned. | Include a port only when it isn't 80 or 443. |
+| Compute environments | Not applicable. | Docker Compose only. |
+
 ## Security considerations
 
-At publish time the managed Traefik mounts `/var/run/docker.sock` read-only so the Docker provider can read labels. Rootless Docker and Podman use another socket path on the host; set it with `WithDockerSocketPath("/run/user/1000/docker.sock")`. Access to the Docker socket is powerful even when read-only. For internet-facing deployments, use `WithDockerSocketProxy()`: a [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) service mounts the socket instead and lets Traefik read containers and events only. The proxy has no authentication, and container details include environment variables, so it is only attached to an internal network that it shares with Traefik; other services can't reach it. The proxy image comes from a third party and is pinned by digest; to use a mirror or another proxy, replace the image in the callback: `WithDockerSocketProxy(proxy => proxy.WithImageRegistry(...).WithImage(...))`.
+At publish time the managed Traefik doesn't mount the Docker socket. A [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) service named `<name>-socket-proxy` mounts it read-only and lets Traefik read containers and events only. The proxy has no authentication, and container details include environment variables, so it is only attached to an internal network that it shares with Traefik; other services can't reach it. The proxy image comes from a third party and is pinned by digest. To use a mirror or another proxy, replace the image in the callback: `WithDockerSocketProxy(proxy => proxy.WithImageRegistry(...).WithImage(...))`.
+
+Rootless Docker and Podman use another socket path on the host; set it with `WithDockerSocketPath("/run/user/1000/docker.sock")`.
+
+`WithoutDockerSocketProxy()` mounts the socket into Traefik itself instead, for hosts that can't pull the proxy image. Only do that when the host is otherwise protected. The mount is read-only, but read-only only stops writes to the socket file, not Docker API requests. Whoever takes over the internet-facing Traefik can start containers on the host and read the environment variables of every container.
 
 ## Additional documentation
 

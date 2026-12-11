@@ -12,9 +12,10 @@ namespace CommunityToolkit.Aspire.Hosting.Traefik;
 /// <remarks>
 /// The entry point and resolver only end up in <c>traefik.*</c> label values, where Docker Compose interpolates
 /// <c>${VAR}</c>, so they can be parameters. The network can't: it is a YAML key in the compose file, and Compose
-/// doesn't interpolate keys.
+/// doesn't interpolate keys. <paramref name="NamePrefix"/>, when set, is put before every router, service, and middleware
+/// name in the labels, so applications that share the external Traefik don't define the same names.
 /// </remarks>
-internal sealed record TraefikExternalSettings(string Network, ReferenceExpression EntryPoint, ReferenceExpression? CertResolver);
+internal sealed record TraefikExternalSettings(string Network, ReferenceExpression EntryPoint, ReferenceExpression? CertResolver, string? NamePrefix = null);
 
 /// <summary>
 /// A Docker Compose config holding the dynamic configuration of a managed Traefik at publish time.

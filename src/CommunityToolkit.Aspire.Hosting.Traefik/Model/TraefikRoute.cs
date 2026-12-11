@@ -21,8 +21,20 @@ namespace CommunityToolkit.Aspire.Hosting.Traefik;
 /// </param>
 /// <param name="Network">The shared Docker network routed services must join (external Traefik only).</param>
 /// <param name="IsSecure">Whether clients reach the entry point over HTTPS. Used for public URLs.</param>
-internal sealed record TraefikRouteDefaults(ReferenceExpression EntryPoint, bool Tls, ReferenceExpression? CertResolver, string? Network, bool IsSecure)
+/// <param name="NamePrefix">
+/// The prefix of the router, service, and middleware names in the labels (external Traefik at publish time only), from
+/// <c>PublishAsExternal</c>.
+/// </param>
+internal sealed record TraefikRouteDefaults(ReferenceExpression EntryPoint, bool Tls, ReferenceExpression? CertResolver, string? Network, bool IsSecure, string? NamePrefix = null)
 {
+    /// <summary>
+    /// Gets the name of a router, service, or middleware as the labels write it: with <see cref="NamePrefix"/>, for
+    /// example <c>shop-api</c> for <c>api</c>.
+    /// </summary>
+    /// <param name="name">The name in the application model.</param>
+    /// <returns>The name in the labels.</returns>
+    public string GetName(string name) => NamePrefix is null ? name : $"{NamePrefix}-{name}";
+
     /// <summary>
     /// Gets the entry point name of a route on the managed Traefik, whose entry points are always literal names.
     /// </summary>

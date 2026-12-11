@@ -151,6 +151,12 @@ public sealed class TraefikRouteOptions
     public TraefikHealthCheckOptions? HealthCheck { get; set; }
 
     /// <summary>
+    /// Gets or sets how Traefik verifies the certificate of an HTTPS backend. When <see langword="null"/>, the backend
+    /// needs a certificate from a public authority for its address. Only applies to routes to an <c>https</c> endpoint.
+    /// </summary>
+    public TraefikBackendTlsOptions? BackendTls { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether an HTTP probe of the routed endpoint (<c>WithHttpProbe</c>) becomes
     /// Traefik's health check when <see cref="HealthCheck"/> isn't set. Defaults to <see langword="true"/>.
     /// </summary>

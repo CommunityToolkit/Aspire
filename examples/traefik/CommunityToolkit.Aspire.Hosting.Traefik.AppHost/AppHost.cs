@@ -15,8 +15,6 @@ builder.AddDockerComposeEnvironment("compose");
 
 var traefik = builder.AddTraefik("traefik")
     .WithDashboard()
-    // When published, Traefik reads the Docker API through a filtering proxy instead of mounting the socket.
-    .WithDockerSocketProxy()
     // Failed requests only; traces in the Aspire dashboard cover the rest.
     .WithAccessLogs(logs => logs.StatusCodes.Add("400-599"));
 
@@ -218,6 +216,25 @@ var api = builder.AddDotnetProject("api", new Projects.CommunityToolkit_Aspire_H
 
 // The API reports its own public URL, as an OAuth redirect URI or a link in an email would need.
 api.WithEnvironment("PUBLIC_URL", api.GetTraefikUrl());
+
+// An HTTPS backend with an internal certificate: Traefik verifies it against the certificate authorities given here
+// instead of the public ones. Each item is a certificate, PEM content, or the path of a PEM file inside the Traefik
+// container (mount it yourself, as below). Uncomment and give the backend an HTTPS endpoint to try it.
+//
+// traefik.WithBindMount("./certs", "/certs", isReadOnly: true);
+// var internalCa = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile("./certs/internal-ca.crt");
+//
+// builder.AddContainer("internal-api", "myregistry/internal-api")
+//     .WithHttpsEndpoint(targetPort: 8443)
+//     .WithTraefikRoute(traefik, route =>
+//     {
+//         route.Host = ReferenceExpression.Create($"internal.{domain}");
+//         route.BackendTls = new TraefikBackendTlsOptions
+//         {
+//             ServerName = "internal-api",                                 // a name in the backend's certificate
+//             RootCertificateAuthorities = { "/certs/partner-ca.pem" },     // a path inside the Traefik container
+//         }.AddRootCertificateAuthority(internalCa);                       // an X509Certificate2
+//     });
 
 // Placeholders resolved by Keycloak while importing Realms/traefik-demo-realm.json: every host protected by `sso`
 // needs its callback registered. GetTraefikUrl(routerName) gives the URL of one route of a resource with several.

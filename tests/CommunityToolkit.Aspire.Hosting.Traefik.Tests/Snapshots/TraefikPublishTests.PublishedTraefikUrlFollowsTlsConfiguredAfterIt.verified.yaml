@@ -12,6 +12,7 @@
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.constraints=Label(`aspire.traefik.traefik`, `true`)"
+      - "--providers.docker.endpoint=tcp://traefik-socket-proxy:2375"
       - "--certificatesresolvers.letsencrypt.acme.email=admin@example.com"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
       - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
@@ -21,16 +22,29 @@
     expose:
       - "8080"
     volumes:
-      - type: "bind"
-        target: "/var/run/docker.sock"
-        source: "/var/run/docker.sock"
-        read_only: true
       - type: "volume"
         target: "/letsencrypt"
         source: "communitytoolkit.aspire.testing-0123456789-traefik-letsencrypt"
         read_only: false
+    depends_on:
+      traefik-socket-proxy:
+        condition: "service_started"
     networks:
       - "aspire"
+      - "traefik-socket-proxy"
+  traefik-socket-proxy:
+    image: "docker.io/tecnativa/docker-socket-proxy@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459"
+    environment:
+      CONTAINERS: "1"
+    expose:
+      - "2375"
+    volumes:
+      - type: "bind"
+        target: "/var/run/docker.sock"
+        source: "/var/run/docker.sock"
+        read_only: true
+    networks:
+      - "traefik-socket-proxy"
   api:
     image: "myregistry/api:latest"
     environment:
@@ -49,6 +63,9 @@
 networks:
   aspire:
     driver: "bridge"
+  traefik-socket-proxy:
+    driver: "bridge"
+    internal: true
 volumes:
   communitytoolkit.aspire.testing-0123456789-traefik-letsencrypt:
     driver: "local"

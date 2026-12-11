@@ -59,8 +59,9 @@ public class AddTraefikTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(443, endpoints["websecure"].Port);
         Assert.Equal("https", endpoints["websecure"].UriScheme);
 
-        var mount = Assert.Single(resource.Annotations.OfType<ContainerMountAnnotation>(), m => m.Target == "/var/run/docker.sock");
-        Assert.True(mount.IsReadOnly);
+        // The socket proxy holds the Docker socket by default, not Traefik.
+        Assert.DoesNotContain(resource.Annotations.OfType<ContainerMountAnnotation>(), m => m.Target == "/var/run/docker.sock");
+        Assert.NotNull(resource.DockerSocketProxy);
     }
 
     [Fact]

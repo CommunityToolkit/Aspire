@@ -73,11 +73,6 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
             {
                 routerNames[traefik.DashboardRouterName] = (traefik, traefik.DashboardRouterName);
             }
-
-            if (publishesToDockerCompose)
-            {
-                ApplyPublishFileConfiguration(traefik);
-            }
         }
 
         foreach (var resource in model.Resources)
@@ -134,6 +129,12 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
                 }
 
                 var endpoint = ResolveEndpoint(resourceWithEndpoints, annotation.Options.EndpointName);
+
+                if (annotation.Options.BackendTls is { } backendTls)
+                {
+                    ValidateBackendTls(annotation.Traefik, resource, routerName, endpoint, backendTls, isPublishMode);
+                }
+
                 var middlewares = GetMiddlewares(resource, routerName, annotation, resourceMiddlewares);
                 var route = new TraefikRoute(annotation.Traefik, resourceWithEndpoints, routerName, endpoint, annotation.Options, middlewares);
 
@@ -188,6 +189,15 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
 
         ApplyTransportRoutes(model, isPublishMode, publishesToDockerCompose);
         SetErrorPageServices(model);
+
+        // After the routes: whether Traefik needs a file of its own depends on them (see HasPublishFileConfiguration).
+        if (publishesToDockerCompose)
+        {
+            foreach (var traefik in model.Resources.OfType<TraefikResource>())
+            {
+                ApplyPublishFileConfiguration(traefik);
+            }
+        }
     }
 
     /// <summary>
@@ -384,6 +394,29 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
             throw new InvalidOperationException(isUdp
                 ? $"The Traefik UDP route '{routerName}' of resource '{resource.Name}' needs a UDP entry point, but '{entryPoint}' listens for TCP. Add one with WithEntryPoint(name, targetPort, scheme: \"udp\")."
                 : $"The Traefik {kind} route '{routerName}' of resource '{resource.Name}' needs a TCP entry point, but '{entryPoint}' listens for UDP.");
+        }
+    }
+
+    private static void ValidateBackendTls(TraefikResource traefik, IResource resource, string routerName, EndpointReference endpoint, TraefikBackendTlsOptions backendTls, bool isPublishMode)
+    {
+        // Traefik only uses a transport's TLS settings for an `https` server, so they would be ignored silently.
+        if (!string.Equals(endpoint.EndpointAnnotation.UriScheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"The Traefik route '{routerName}' of resource '{resource.Name}' sets {nameof(TraefikRouteOptions.BackendTls)}, but its endpoint '{endpoint.EndpointName}' isn't HTTPS.");
+        }
+
+        foreach (var authority in backendTls.RootCertificateAuthorities)
+        {
+            if (TraefikCertificateAuthorities.Validate(authority) is { } result)
+            {
+                throw new InvalidOperationException($"A certificate authority of the Traefik route '{routerName}' of resource '{resource.Name}' {result.ErrorMessage}");
+            }
+        }
+
+        // Docker labels can't define a transport, and an external Traefik reads no file from this application.
+        if (isPublishMode && traefik.PublishExternal is not null)
+        {
+            throw new InvalidOperationException($"The Traefik route '{routerName}' of resource '{resource.Name}' sets {nameof(TraefikRouteOptions.BackendTls)}, which can't be deployed to the external Traefik of '{traefik.Name}'. Configure a serversTransport on the external Traefik instead, for example its static serversTransport.rootCAs.");
         }
     }
 

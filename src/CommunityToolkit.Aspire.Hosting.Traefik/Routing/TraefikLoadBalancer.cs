@@ -105,6 +105,20 @@ internal static class TraefikLoadBalancer
     }
 
     /// <summary>
+    /// Builds the transport of a route with <see cref="TraefikRouteOptions.BackendTls"/>, named after the route.
+    /// </summary>
+    /// <param name="tls">The backend TLS options.</param>
+    /// <param name="escapeLiteral">Escapes literal text: <c>$</c> for Docker Compose at publish time.</param>
+    /// <returns>The transport.</returns>
+    public static TraefikFileModel.ServersTransport BuildServersTransport(TraefikBackendTlsOptions tls, Func<string, string> escapeLiteral) =>
+        new()
+        {
+            ServerName = tls.ServerName is { } serverName ? escapeLiteral(serverName) : null,
+            InsecureSkipVerify = tls.InsecureSkipVerify ? true : null,
+            RootCAs = tls.RootCertificateAuthorities.Count > 0 ? [.. tls.RootCertificateAuthorities.Select(escapeLiteral)] : null,
+        };
+
+    /// <summary>
     /// Gets a value indicating whether Traefik talks to the endpoint over HTTP/2 without TLS (h2c), which an endpoint
     /// that only speaks HTTP/2, such as a gRPC service, needs. Traefik uses HTTP/1.1 for <c>http</c> backends otherwise.
     /// </summary>

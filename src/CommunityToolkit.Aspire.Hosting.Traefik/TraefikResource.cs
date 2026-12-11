@@ -179,8 +179,8 @@ public class TraefikResource(string name) : ContainerResource(name), IResourceWi
     internal TraefikAccessLogOptions? AccessLogs { get; set; }
 
     /// <summary>
-    /// Gets or sets the Docker socket proxy that the Docker provider reads through at publish time, added with
-    /// <c>WithDockerSocketProxy</c>.
+    /// Gets or sets the Docker socket proxy that the Docker provider reads through at publish time, added by
+    /// <c>AddTraefik</c>, or <see langword="null"/> after <c>WithoutDockerSocketProxy</c> or in run mode.
     /// </summary>
     internal ContainerResource? DockerSocketProxy { get; set; }
 
@@ -208,9 +208,11 @@ public class TraefikResource(string name) : ContainerResource(name), IResourceWi
 
     /// <summary>
     /// Gets a value indicating whether the managed container reads a dynamic configuration file at publish time. Routes
-    /// are labels then, but entry-point middlewares and the dashboard router belong to Traefik itself.
+    /// are labels then, but entry-point middlewares, the dashboard router, and backend transports can't be. It depends on
+    /// <see cref="Routes"/>, so it is only complete once <see cref="TraefikRoutingSubscriber"/> has resolved them.
     /// </summary>
-    internal bool HasPublishFileConfiguration => PublishExternal is null && (EntryPointMiddlewares.Count > 0 || DashboardHost is not null);
+    internal bool HasPublishFileConfiguration => PublishExternal is null
+        && (EntryPointMiddlewares.Count > 0 || DashboardHost is not null || Routes.Any(r => r.Options.BackendTls is not null));
 
     /// <summary>
     /// Gets or sets the dynamic configuration written for the managed container at publish time, set while the Docker Compose
@@ -234,7 +236,7 @@ public class TraefikResource(string name) : ContainerResource(name), IResourceWi
             var secure = external.CertResolver is not null
                 || TraefikNames.GetLiteral(external.EntryPoint) is not { } entryPoint
                 || IsTlsEntryPoint(entryPoint, isPublishMode);
-            return new(external.EntryPoint, Tls: external.CertResolver is not null, external.CertResolver, external.Network, secure);
+            return new(external.EntryPoint, Tls: external.CertResolver is not null, external.CertResolver, external.Network, secure, external.NamePrefix);
         }
 
         // The `websecure` entry point exists exactly when a resolver does (see HasWebSecureEntryPoint).

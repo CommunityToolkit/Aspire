@@ -10,17 +10,30 @@
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.constraints=Label(`aspire.traefik.traefik`, `true`)"
+      - "--providers.docker.endpoint=tcp://traefik-socket-proxy:2375"
     ports:
       - "80:80"
     expose:
       - "8080"
+    depends_on:
+      traefik-socket-proxy:
+        condition: "service_started"
+    networks:
+      - "aspire"
+      - "traefik-socket-proxy"
+  traefik-socket-proxy:
+    image: "docker.io/tecnativa/docker-socket-proxy@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459"
+    environment:
+      CONTAINERS: "1"
+    expose:
+      - "2375"
     volumes:
       - type: "bind"
         target: "/var/run/docker.sock"
         source: "/var/run/docker.sock"
         read_only: true
     networks:
-      - "aspire"
+      - "traefik-socket-proxy"
   whoami:
     image: "traefik/whoami:latest"
     expose:
@@ -37,3 +50,6 @@
 networks:
   aspire:
     driver: "bridge"
+  traefik-socket-proxy:
+    driver: "bridge"
+    internal: true

@@ -45,8 +45,8 @@ public class TraefikHardeningTests(ITestOutputHelper testOutputHelper)
         builder.AddDockerComposeEnvironment("compose")
             .WithDashboard(enabled: false);
 
+        // No WithDockerSocketProxy call: the proxy is the default.
         var traefik = builder.AddTraefik("traefik")
-            .WithDockerSocketProxy()
             .WithAccessLogs();
 
         builder.AddContainer("api", "myregistry/api")
@@ -61,22 +61,23 @@ public class TraefikHardeningTests(ITestOutputHelper testOutputHelper)
 
     [Theory]
     [InlineData(false, false)]
+    [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void WithDockerSocketPathMountsThatSocket(bool socketProxy, bool socketProxyFirst)
+    public void WithDockerSocketPathMountsThatSocket(bool socketProxy, bool optOutFirst)
     {
         using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
 
         var traefik = builder.AddTraefik("traefik");
-        if (socketProxy && socketProxyFirst)
+        if (!socketProxy && optOutFirst)
         {
-            traefik.WithDockerSocketProxy();
+            traefik.WithoutDockerSocketProxy();
         }
 
         traefik.WithDockerSocketPath("/run/user/1000/docker.sock");
-        if (socketProxy && !socketProxyFirst)
+        if (!socketProxy && !optOutFirst)
         {
-            traefik.WithDockerSocketProxy();
+            traefik.WithoutDockerSocketProxy();
         }
 
         IResource mounted = socketProxy ? traefik.Resource.DockerSocketProxy! : traefik.Resource;
@@ -113,6 +114,60 @@ public class TraefikHardeningTests(ITestOutputHelper testOutputHelper)
         app.Run();
 
         await Verify(File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml")), "yaml");
+    }
+
+    [Fact]
+    public void PublishWithoutDockerSocketProxyMountsTheSocketIntoTraefik()
+    {
+        using var workspace = TemporaryWorkspace.Create(testOutputHelper);
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, workspace.Path);
+        builder.Services.AddSingleton<IResourceContainerImageManager, MockImageBuilder>();
+
+        builder.AddDockerComposeEnvironment("compose")
+            .WithDashboard(enabled: false);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithoutDockerSocketProxy();
+
+        builder.AddContainer("api", "myregistry/api")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithTraefikRoute(traefik, "api.example.com");
+
+        using var app = builder.Build();
+        app.Run();
+
+        var compose = File.ReadAllText(Path.Combine(workspace.Path, "docker-compose.yaml"));
+        Assert.Null(traefik.Resource.DockerSocketProxy);
+        Assert.DoesNotContain("socket-proxy", compose);
+        Assert.DoesNotContain("--providers.docker.endpoint", compose);
+        Assert.DoesNotContain("depends_on", compose);
+        Assert.Contains("target: \"/var/run/docker.sock\"", compose);
+    }
+
+    [Fact]
+    public void WithDockerSocketProxyAfterWithoutDockerSocketProxyAddsItBack()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithoutDockerSocketProxy()
+            .WithDockerSocketProxy();
+
+        var proxy = Assert.Single(builder.Resources.OfType<ContainerResource>(), r => r.Name == "traefik-socket-proxy");
+        Assert.Same(proxy, traefik.Resource.DockerSocketProxy);
+        Assert.DoesNotContain(traefik.Resource.Annotations.OfType<ContainerMountAnnotation>(), m => m.Target == "/var/run/docker.sock");
+        Assert.Single(traefik.Resource.Annotations.OfType<WaitAnnotation>(), w => w.Resource == proxy);
+    }
+
+    [Fact]
+    public void RunModeHasNoDockerSocketProxy()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var traefik = builder.AddTraefik("traefik");
+
+        Assert.Null(traefik.Resource.DockerSocketProxy);
+        Assert.DoesNotContain(builder.Resources, r => r.Name == "traefik-socket-proxy");
     }
 
     [Fact]

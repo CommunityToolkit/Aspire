@@ -47,8 +47,20 @@ public static partial class TraefikBuilderExtensions
     /// <para>
     /// Route traffic to other resources with <c>WithTraefikRoute</c> on those resources. In run mode the routes are
     /// written to a file-provider configuration inside the container, and Traefik's traces and metrics are sent to
-    /// the Aspire dashboard. At publish time Traefik reads the routes from Docker labels on the routed services,
-    /// through the Docker socket, which is mounted read-only.
+    /// the Aspire dashboard. At publish time Traefik reads the routes from Docker labels on the routed services.
+    /// </para>
+    /// <para>
+    /// To read those labels, Traefik needs the Docker API. At publish time a
+    /// <see href="https://github.com/Tecnativa/docker-socket-proxy">docker-socket-proxy</see> service named
+    /// <c>&lt;name&gt;-socket-proxy</c> mounts the Docker socket and serves Traefik a read-only part of the API on an
+    /// internal network, so the internet-facing proxy never holds the socket itself (see
+    /// <see cref="WithDockerSocketProxy"/>). <see cref="WithoutDockerSocketProxy"/> mounts the socket into Traefik
+    /// instead. Access to the Docker socket is access to the host, even read-only, so only do that when the host is
+    /// otherwise protected.
+    /// </para>
+    /// <para>
+    /// Publishing supports Docker Compose (<c>AddDockerComposeEnvironment</c>) only: resources deployed to another compute
+    /// environment, such as Kubernetes, get no routes.
     /// </para>
     /// </remarks>
     /// <example>
@@ -89,9 +101,10 @@ public static partial class TraefikBuilderExtensions
 
         if (isPublishMode)
         {
-            // The Docker provider discovers routed services through the Docker API. Read-only limits what the
-            // proxy can do with the socket, but access to it is still powerful; see the README for alternatives.
-            traefik.WithBindMount(resource.DockerSocketHostPath, TraefikResource.DockerSocketPath, isReadOnly: true);
+            // The Docker provider discovers routed services through the Docker API. Access to the Docker socket is
+            // access to the host, even read-only, so Traefik reads the API through a filtering proxy unless the AppHost
+            // opts out with WithoutDockerSocketProxy.
+            AddDockerSocketProxy(traefik);
 
             traefik.WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, service) => SetUdpPortProtocols(resource, service)));
 
@@ -482,7 +495,8 @@ public static partial class TraefikBuilderExtensions
     }
 
     /// <summary>
-    /// Reads the Docker API through a socket proxy at publish time, instead of mounting the Docker socket into Traefik.
+    /// Customizes the socket proxy that Traefik reads the Docker API through at publish time, or brings it back after
+    /// <see cref="WithoutDockerSocketProxy"/>.
     /// </summary>
     /// <param name="builder">The Traefik resource builder.</param>
     /// <param name="configure">Customizes the proxy container, for example to use an image from your own registry. Only called when publishing.</param>
@@ -490,9 +504,11 @@ public static partial class TraefikBuilderExtensions
     /// <remarks>
     /// <para>
     /// Access to the Docker socket is access to the host, even read-only, so an internet-facing proxy is better off
-    /// without it. This adds a <see href="https://github.com/Tecnativa/docker-socket-proxy">docker-socket-proxy</see>
-    /// service named <c>&lt;name&gt;-socket-proxy</c> that mounts the socket and allows only the endpoints the Docker
-    /// provider uses (listing and inspecting containers, and events), and points Traefik's Docker provider at it.
+    /// without it. At publish time <c>AddTraefik</c> therefore adds a
+    /// <see href="https://github.com/Tecnativa/docker-socket-proxy">docker-socket-proxy</see> service named
+    /// <c>&lt;name&gt;-socket-proxy</c> that mounts the socket and allows only the endpoints the Docker provider uses
+    /// (listing and inspecting containers, and events), and points Traefik's Docker provider at it. Calling this method
+    /// isn't needed for that.
     /// </para>
     /// <para>
     /// The image is a third-party one, pinned by digest so that it can't change without an update of this package. To
@@ -526,17 +542,71 @@ public static partial class TraefikBuilderExtensions
         }
 
         var resource = builder.Resource;
-        if (resource.DockerSocketProxy is { } existing)
-        {
-            if (configure is not null)
-            {
-                configure(builder.ApplicationBuilder.CreateResourceBuilder(existing));
-                PinDefaultSocketProxyImage(existing);
-            }
+        var existing = resource.DockerSocketProxy ?? AddDockerSocketProxy(builder);
 
+        if (configure is not null)
+        {
+            configure(builder.ApplicationBuilder.CreateResourceBuilder(existing));
+            PinDefaultSocketProxyImage(existing);
+        }
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Mounts the Docker socket into Traefik at publish time, instead of reading the Docker API through the socket proxy
+    /// that <c>AddTraefik</c> adds.
+    /// </summary>
+    /// <param name="builder">The Traefik resource builder.</param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// <para>
+    /// <strong>Security:</strong> the socket is mounted read-only, but read-only only stops writes to the socket file,
+    /// not Docker API requests: whoever takes over the internet-facing Traefik can start containers and control the
+    /// host. It also reveals the environment variables, including secrets, of every container on the host. Only use it
+    /// where the proxy image can't be pulled and the host is otherwise protected.
+    /// </para>
+    /// <para>
+    /// It has no effect in run mode, where Traefik reads a file instead, or with <c>PublishAsExternal</c>, where Traefik
+    /// isn't deployed. <see cref="WithDockerSocketProxy"/> brings the proxy back.
+    /// </para>
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<TraefikResource> WithoutDockerSocketProxy(this IResourceBuilder<TraefikResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var resource = builder.Resource;
+        if (!builder.ApplicationBuilder.ExecutionContext.IsPublishMode || resource.DockerSocketProxy is not { } proxy)
+        {
             return builder;
         }
 
+        // The proxy's own callbacks (its network, the compose file entries) check that it is still the proxy in use, so
+        // removing the resource and its annotations on Traefik is enough.
+        resource.DockerSocketProxy = null;
+        builder.ApplicationBuilder.Resources.Remove(proxy);
+
+        foreach (var annotation in resource.Annotations.Where(a => (a is WaitAnnotation wait && wait.Resource == proxy)
+            || (a is ResourceRelationshipAnnotation relationship && relationship.Resource == proxy)).ToList())
+        {
+            resource.Annotations.Remove(annotation);
+        }
+
+        builder.WithBindMount(resource.DockerSocketHostPath, TraefikResource.DockerSocketPath, isReadOnly: true);
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Adds the Docker socket proxy of a managed Traefik at publish time and points Traefik at it. See
+    /// <see cref="WithDockerSocketProxy"/>.
+    /// </summary>
+    /// <param name="builder">The Traefik resource builder.</param>
+    /// <returns>The proxy container.</returns>
+    private static ContainerResource AddDockerSocketProxy(IResourceBuilder<TraefikResource> builder)
+    {
+        var resource = builder.Resource;
         var proxy = builder.ApplicationBuilder.AddContainer($"{resource.Name}-socket-proxy", DockerSocketProxyContainerImageTags.Image, DockerSocketProxyContainerImageTags.Tag)
             .WithImageRegistry(DockerSocketProxyContainerImageTags.Registry)
             .WithBindMount(resource.DockerSocketHostPath, TraefikResource.DockerSocketPath, isReadOnly: true)
@@ -553,10 +623,16 @@ public static partial class TraefikBuilderExtensions
             service.Networks.Clear();
             service.Networks.Add(network);
         }));
-        builder.WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, service) => service.Networks.Add(network)));
+        builder.WithAnnotation(new DockerComposeServiceCustomizationAnnotation((_, service) =>
+        {
+            // WithoutDockerSocketProxy may remove the proxy later.
+            if (resource.DockerSocketProxy == proxy.Resource)
+            {
+                service.Networks.Add(network);
+            }
+        }));
 
         resource.DockerSocketProxy = proxy.Resource;
-        configure?.Invoke(proxy);
         PinDefaultSocketProxyImage(proxy.Resource);
 
         foreach (var mount in resource.Annotations.OfType<ContainerMountAnnotation>().Where(m => m.Target == TraefikResource.DockerSocketPath).ToList())
@@ -568,7 +644,12 @@ public static partial class TraefikBuilderExtensions
 
         builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((@event, _) =>
         {
-            // PublishAsExternal may be called after this method. Without the Traefik service, the proxy has no client.
+            if (resource.DockerSocketProxy != proxy.Resource)
+            {
+                return Task.CompletedTask;
+            }
+
+            // PublishAsExternal may be called after AddTraefik. Without the Traefik service, the proxy has no client.
             if (resource.PublishExternal is not null)
             {
                 proxy.ExcludeFromManifest();
@@ -591,7 +672,7 @@ public static partial class TraefikBuilderExtensions
             return Task.CompletedTask;
         });
 
-        return builder;
+        return proxy.Resource;
     }
 
     /// <summary>
@@ -641,6 +722,10 @@ public static partial class TraefikBuilderExtensions
     /// <param name="network">The Docker network the external Traefik is attached to. Routed services join it, and it is declared as an external network.</param>
     /// <param name="entryPoint">The entry point of the external Traefik that routes use.</param>
     /// <param name="certResolver">The certificate resolver defined on the external Traefik that routes use, if any.</param>
+    /// <param name="namePrefix">
+    /// A prefix for the router, service, and middleware names in the labels, for example <c>shop</c> for <c>shop-api</c>.
+    /// Set it when other applications use the same external Traefik, so their names don't clash.
+    /// </param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
     /// <para>
@@ -660,6 +745,14 @@ public static partial class TraefikBuilderExtensions
     /// Traefik uses different names. The network name can't be a parameter: Docker Compose doesn't interpolate the YAML
     /// keys it is written to.
     /// </para>
+    /// <para>
+    /// The names of routers, services, and middlewares come from resource names (or <c>RouterName</c>), and Traefik's
+    /// Docker provider sees the labels of every container on the host. When another Compose project that uses the same
+    /// external Traefik defines a router or middleware with the same name, Traefik reports the definitions as
+    /// conflicting and drops them, so the routes of both applications stop working. Use
+    /// <paramref name="namePrefix"/> to keep the names of each application apart. Names written in option values by
+    /// hand, such as the members of a chain added with <c>AddMiddleware</c>, don't get the prefix.
+    /// </para>
     /// </remarks>
     /// <example>
     /// <code lang="csharp">
@@ -668,7 +761,7 @@ public static partial class TraefikBuilderExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal publishAsExternal export, which accepts a string or a reference expression.")]
-    public static IResourceBuilder<TraefikResource> PublishAsExternal(this IResourceBuilder<TraefikResource> builder, string network, string entryPoint = TraefikResource.WebSecureEntryPointName, string? certResolver = null)
+    public static IResourceBuilder<TraefikResource> PublishAsExternal(this IResourceBuilder<TraefikResource> builder, string network, string entryPoint = TraefikResource.WebSecureEntryPointName, string? certResolver = null, string? namePrefix = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(network);
@@ -682,14 +775,16 @@ public static partial class TraefikBuilderExtensions
         return builder.PublishAsExternal(
             network,
             ReferenceExpression.Create($"{entryPoint}"),
-            certResolver is null ? null : ReferenceExpression.Create($"{certResolver}"));
+            certResolver is null ? null : ReferenceExpression.Create($"{certResolver}"),
+            namePrefix);
     }
 
-    /// <inheritdoc cref="PublishAsExternal(IResourceBuilder{TraefikResource}, string, string, string?)"/>
+    /// <inheritdoc cref="PublishAsExternal(IResourceBuilder{TraefikResource}, string, string, string?, string?)"/>
     /// <param name="builder">The Traefik resource builder.</param>
     /// <param name="network">The Docker network the external Traefik is attached to. Routed services join it, and it is declared as an external network.</param>
     /// <param name="entryPoint">The entry point of the external Traefik that routes use. It can reference parameters.</param>
     /// <param name="certResolver">The certificate resolver defined on the external Traefik that routes use, if any. It can reference parameters.</param>
+    /// <param name="namePrefix">A prefix for the router, service, and middleware names in the labels, so they don't clash with those of other applications that use the same external Traefik.</param>
     /// <example>
     /// <code lang="csharp">
     /// var entryPoint = builder.AddParameter("traefik-entrypoint");
@@ -703,14 +798,19 @@ public static partial class TraefikBuilderExtensions
     /// </code>
     /// </example>
     [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal publishAsExternal export, which accepts a string or a reference expression.")]
-    public static IResourceBuilder<TraefikResource> PublishAsExternal(this IResourceBuilder<TraefikResource> builder, string network, ReferenceExpression entryPoint, ReferenceExpression? certResolver = null)
+    public static IResourceBuilder<TraefikResource> PublishAsExternal(this IResourceBuilder<TraefikResource> builder, string network, ReferenceExpression entryPoint, ReferenceExpression? certResolver = null, string? namePrefix = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(network);
         ArgumentNullException.ThrowIfNull(entryPoint);
 
+        if (namePrefix is not null)
+        {
+            TraefikNames.ThrowIfInvalidName(namePrefix, "name prefix", nameof(namePrefix));
+        }
+
         var alreadyExternal = builder.Resource.PublishExternal is not null;
-        builder.Resource.PublishExternal = new TraefikExternalSettings(network, entryPoint, certResolver);
+        builder.Resource.PublishExternal = new TraefikExternalSettings(network, entryPoint, certResolver, namePrefix);
 
         if (!builder.ApplicationBuilder.ExecutionContext.IsPublishMode || alreadyExternal)
         {
@@ -825,6 +925,7 @@ public static partial class TraefikBuilderExtensions
     /// <param name="network">The Docker network the external Traefik is attached to. Routed services join it, and it is declared as an external network.</param>
     /// <param name="entryPoint">The entry point of the external Traefik that routes use, as a string or a reference expression. Defaults to <c>websecure</c>.</param>
     /// <param name="certResolver">The certificate resolver defined on the external Traefik that routes use, if any, as a string or a reference expression.</param>
+    /// <param name="namePrefix">A prefix for the router, service, and middleware names in the labels, so they don't clash with those of other applications that use the same external Traefik.</param>
     /// <returns>A reference to the Traefik resource builder.</returns>
     /// <remarks>
     /// Run mode is unchanged: Aspire still runs the Traefik container. At publish time the container is left out, and the
@@ -835,13 +936,15 @@ public static partial class TraefikBuilderExtensions
         this IResourceBuilder<TraefikResource> builder,
         string network,
         [AspireUnion(typeof(string), typeof(ReferenceExpression))] object? entryPoint = null,
-        [AspireUnion(typeof(string), typeof(ReferenceExpression))] object? certResolver = null)
+        [AspireUnion(typeof(string), typeof(ReferenceExpression))] object? certResolver = null,
+        string? namePrefix = null)
     {
         // A union parameter can't have a string default, so null stands for the `websecure` default of the C# API.
         return builder.PublishAsExternal(
             network,
             ToExpression(entryPoint, "entry point name", nameof(entryPoint)) ?? ReferenceExpression.Create($"{TraefikResource.WebSecureEntryPointName}"),
-            ToExpression(certResolver, "certificate resolver name", nameof(certResolver)));
+            ToExpression(certResolver, "certificate resolver name", nameof(certResolver)),
+            namePrefix);
 
         // A string is validated like in the string overload of PublishAsExternal, because it goes into the labels as is.
         static ReferenceExpression? ToExpression(object? value, string kind, string parameterName) => value switch
