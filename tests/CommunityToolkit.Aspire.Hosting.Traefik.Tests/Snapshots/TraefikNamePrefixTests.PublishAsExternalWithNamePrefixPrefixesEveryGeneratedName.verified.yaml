@@ -1,0 +1,63 @@
+﻿services:
+  pages:
+    image: "myregistry/pages:latest"
+    expose:
+      - "80"
+    networks:
+      - "aspire"
+      - "proxy"
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.shop-pages.rule: "Host(`pages.example.com`)"
+      traefik.http.routers.shop-pages.entrypoints: "websecure"
+      traefik.http.routers.shop-pages.service: "shop-pages"
+      traefik.http.routers.shop-pages.tls: "true"
+      traefik.http.routers.shop-pages.tls.certresolver: "letsencrypt"
+      traefik.http.services.shop-pages.loadbalancer.server.port: "80"
+      traefik.docker.network: "proxy"
+  api:
+    image: "myregistry/api:latest"
+    expose:
+      - "8080"
+    networks:
+      - "aspire"
+      - "proxy"
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.shop-api.rule: "Host(`api.example.com`) && PathPrefix(`/api`)"
+      traefik.http.routers.shop-api.entrypoints: "websecure"
+      traefik.http.routers.shop-api.service: "shop-api"
+      traefik.http.routers.shop-api.tls: "true"
+      traefik.http.routers.shop-api.tls.certresolver: "letsencrypt"
+      traefik.http.routers.shop-api.middlewares: "shop-defaults,shop-errors,shop-api-strip"
+      traefik.http.middlewares.shop-defaults.chain.middlewares: "shop-headers,shop-compress"
+      traefik.http.middlewares.shop-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.shop-headers.headers.frameDeny: "true"
+      traefik.http.middlewares.shop-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.shop-headers.headers.referrerPolicy: "strict-origin-when-cross-origin"
+      traefik.http.middlewares.shop-compress.compress: "true"
+      traefik.http.middlewares.shop-errors.errors.status: "500-599"
+      traefik.http.middlewares.shop-errors.errors.query: "/{status}.html"
+      traefik.http.middlewares.shop-errors.errors.service: "shop-pages"
+      traefik.http.middlewares.shop-api-strip.stripPrefix.prefixes: "/api"
+      traefik.http.services.shop-api.loadbalancer.server.port: "8080"
+      traefik.docker.network: "proxy"
+  db:
+    image: "postgres:latest"
+    expose:
+      - "5432"
+    networks:
+      - "aspire"
+      - "proxy"
+    labels:
+      traefik.enable: "true"
+      traefik.tcp.routers.shop-db.rule: "HostSNI(`*`)"
+      traefik.tcp.routers.shop-db.entrypoints: "pg"
+      traefik.tcp.routers.shop-db.service: "shop-db"
+      traefik.tcp.services.shop-db.loadbalancer.server.port: "5432"
+      traefik.docker.network: "proxy"
+networks:
+  aspire:
+    driver: "bridge"
+  proxy:
+    external: true

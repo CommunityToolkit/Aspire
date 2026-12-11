@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\CommunityToolkit.Aspire.Hosting.Traefik.ServiceDefaults\CommunityToolkit.Aspire.Hosting.Traefik.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
