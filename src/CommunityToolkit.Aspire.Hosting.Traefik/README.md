@@ -138,7 +138,7 @@ postgres.WithTraefikTcpRoute(traefik, "postgres");   // every connection on the 
 dns.WithTraefikUdpRoute(traefik, "dns");             // every datagram on the entry point
 ```
 
-Plain TCP carries no host name, so such a route takes the whole entry point. Over TLS, Traefik reads the server name (SNI), so TCP routes can share an entry point, also with HTTPS routes. Traefik either terminates TLS, with the same certificates as HTTP routes, or passes the encrypted connection through:
+Plain TCP carries no host name, so such a route takes the whole entry point. Traefik tries TCP routes before HTTP routes, so a route without a server name can't use an entry point that serves HTTP (`web`, `websecure`, or one with the `http` or `https` scheme); the application fails to start instead. Over TLS, Traefik reads the server name (SNI), so TCP routes can share an entry point, also with HTTPS routes. Traefik either terminates TLS, with the same certificates as HTTP routes, or passes the encrypted connection through:
 
 ```csharp
 rabbit.WithTraefikTcpRoute(traefik, route =>
@@ -314,6 +314,8 @@ var traefik = builder.AddTraefik("traefik")
 ```
 
 This adds the `websecure` entry point (port 443), with TLS by default for every router on it. At publish time, routes request certificates from Let's Encrypt (TLS-ALPN-01 by default, or HTTP-01), which are stored in a volume. Let's Encrypt can't issue certificates for a local run, because it must reach the machine on public ports 80 and 443 under a public DNS name, so in run mode Traefik serves HTTPS with the certificate Aspire gives it: the ASP.NET Core developer certificate, which covers `localhost` and `*.dev.localhost` and which browsers trust once it's trusted with `dotnet dev-certs https --trust`. `WithHttpsCertificate` sets another certificate, and `WithoutHttpsCertificate` keeps Traefik's self-signed default. A certificate whose key needs a password isn't supported, because Traefik reads PEM files only. Pass `staging: true` while testing a deployment to avoid Let's Encrypt rate limits.
+
+Let's Encrypt connects to port 443 for TLS-ALPN-01 and to port 80 for HTTP-01. With `WithHostHttpsPort` or `WithHostPort` set to another port, publishing warns, because certificates are only issued when a firewall or router in front of the host forwards those ports. `WithDnsChallenge` has no such requirement. `WithHttpsRedirect` redirects every request on `web`, so a route can't set `EntryPoint` to `web` together with it.
 
 The email can be a string, a parameter, or an expression such as `ReferenceExpression.Create($"admin@{domain}")`. To choose the ACME directory per deployment, or to use another ACME certificate authority, pass it as a parameter instead of `staging`:
 

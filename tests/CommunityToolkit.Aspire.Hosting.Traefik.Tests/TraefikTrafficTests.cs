@@ -332,6 +332,97 @@ public class TraefikTrafficTests(ITestOutputHelper testOutputHelper)
             ApplyRoutesAndGetError(builder));
     }
 
+    [Theory]
+    [InlineData("web")]
+    [InlineData("websecure")]
+    [InlineData("admin")]
+    [InlineData("api")]
+    [InlineData("shared")]
+    public void CatchAllTcpRouteCantShareAnEntryPointWithHttpRoutes(string entryPoint)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        // `web` and `websecure` take the HTTP routes without an entry point, `admin` and `api` are HTTP entry points, and
+        // `shared` is a TCP entry point an HTTP route names.
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithEntryPoint("admin", targetPort: 9443, scheme: "https")
+            .WithEntryPoint("api", targetPort: 8000, scheme: "http")
+            .WithEntryPoint("shared", targetPort: 9000);
+
+        builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80)
+            .WithTraefikRoute(traefik, route =>
+            {
+                route.Host = ReferenceExpression.Create($"web.example.com");
+                route.EntryPoint = "shared";
+            });
+
+        builder.AddContainer("db", "postgres")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithTraefikTcpRoute(traefik, entryPoint);
+
+        Assert.Equal(
+            $"The Traefik TCP route 'db' of resource 'db' takes every connection on the entry point '{entryPoint}' (HostSNI(`*`)), which also serves HTTP routes, so they would stop answering. Give the route an entry point of its own with WithEntryPoint, or set HostSni with Tls or TlsPassthrough.",
+            ApplyRoutesAndGetError(builder));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CatchAllTcpRouteCantShareAnEntryPointWithHttpRoutesWhenPublished(bool tls)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com");
+
+        // Terminating TLS doesn't help: without a server name the rule is still HostSNI(`*`).
+        builder.AddContainer("db", "postgres")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithTraefikTcpRoute(traefik, route =>
+            {
+                route.EntryPoint = TraefikResource.WebSecureEntryPointName;
+                route.Tls = tls;
+            });
+
+        using var app = builder.Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TraefikRoutingSubscriber.ApplyRoutes(app.Services.GetRequiredService<DistributedApplicationModel>(), isPublishMode: true));
+        Assert.StartsWith("The Traefik TCP route 'db' of resource 'db' takes every connection on the entry point 'websecure'", exception.Message);
+    }
+
+    [Fact]
+    public void TcpRoutesWithAServerNameOrAnEntryPointOfTheirOwnCanCoexistWithHttpRoutes()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithEntryPoint("postgres", targetPort: 5432);
+
+        builder.AddContainer("web", "image")
+            .WithHttpEndpoint(targetPort: 80)
+            .WithTraefikRoute(traefik, "web.example.com");
+
+        builder.AddContainer("db", "postgres")
+            .WithEndpoint(targetPort: 5432, name: "tcp")
+            .WithTraefikTcpRoute(traefik, "postgres");
+
+        builder.AddContainer("queue", "rabbitmq")
+            .WithEndpoint(targetPort: 5672, name: "tcp")
+            .WithTraefikTcpRoute(traefik, route =>
+            {
+                route.EntryPoint = TraefikResource.WebSecureEntryPointName;
+                route.HostSni = ReferenceExpression.Create($"amqp.example.com");
+                route.Tls = true;
+            });
+
+        TraefikRoutingSubscriber.ApplyRoutes(new DistributedApplicationModel(builder.Resources), isPublishMode: false);
+
+        Assert.Equal(2, traefik.Resource.TransportRoutes.Count);
+    }
+
     private static string ApplyRoutesAndGetError(IDistributedApplicationBuilder builder)
     {
         var model = new DistributedApplicationModel(builder.Resources);

@@ -11,6 +11,8 @@ using Aspire.Hosting.Docker;
 using Aspire.Hosting.Docker.Resources.ComposeNodes;
 using Aspire.Hosting.Lifecycle;
 using CommunityToolkit.Aspire.Hosting.Traefik;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting;
 
@@ -153,6 +155,18 @@ public static partial class TraefikBuilderExtensions
                     });
                 }
 
+                // Only at publish time: run mode doesn't request certificates. Checked here, once the ports and
+                // resolvers are final, because WithHostPort and WithLetsEncrypt can be called in any order.
+                var warnings = TraefikStaticConfiguration.GetAcmeChallengePortWarnings(resource);
+                if (warnings.Count > 0)
+                {
+                    var logger = @event.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(TraefikResource).FullName!);
+                    foreach (var warning in warnings)
+                    {
+                        logger.LogWarning("{Warning}", warning);
+                    }
+                }
+
                 return Task.CompletedTask;
             });
         }
@@ -235,8 +249,14 @@ public static partial class TraefikBuilderExtensions
     /// <param name="port">The host port, or <see langword="null"/> to use the default.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
+    /// <para>
     /// A fixed port keeps public URLs stable between runs, which helps with sign-in redirect URIs. URLs built with
     /// <c>GetTraefikUrl</c> include the port either way.
+    /// </para>
+    /// <para>
+    /// Let's Encrypt's HTTP-01 challenge connects to port 80, so with another port certificates are only issued when
+    /// something in front of the host forwards port 80 to it. Publishing warns about that.
+    /// </para>
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<TraefikResource> WithHostPort(this IResourceBuilder<TraefikResource> builder, int? port)
@@ -257,8 +277,14 @@ public static partial class TraefikBuilderExtensions
     /// <param name="port">The host port, or <see langword="null"/> to use the default.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
+    /// <para>
     /// The <c>websecure</c> entry point exists once TLS is configured, for example with <c>WithLetsEncrypt</c>. The port
     /// applies whether this method is called before or after that.
+    /// </para>
+    /// <para>
+    /// Let's Encrypt's default TLS-ALPN-01 challenge connects to port 443, so with another port certificates are only
+    /// issued when something in front of the host forwards port 443 to it. Publishing warns about that.
+    /// </para>
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<TraefikResource> WithHostHttpsPort(this IResourceBuilder<TraefikResource> builder, int? port)

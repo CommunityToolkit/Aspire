@@ -283,8 +283,14 @@ public static partial class TraefikBuilderExtensions
     /// <param name="builder">The Traefik resource builder.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
     /// <remarks>
+    /// <para>
     /// Requires TLS to be configured, for example with <c>WithLetsEncrypt</c>. In run mode the redirect targets the
     /// host port of <c>websecure</c>, so it works with randomly assigned ports.
+    /// </para>
+    /// <para>
+    /// The redirect takes every request on <c>web</c>, so a route can't use <c>web</c> as its entry point any more: the
+    /// application fails to start with an error naming the route.
+    /// </para>
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<TraefikResource> WithHttpsRedirect(this IResourceBuilder<TraefikResource> builder)

@@ -29,6 +29,10 @@ public sealed class TraefikTcpRouteOptions
     /// <summary>
     /// Gets or sets the entry point the router listens on, for example one added with <c>WithEntryPoint</c>. Required.
     /// </summary>
+    /// <remarks>
+    /// Traefik tries TCP routes before the HTTP routes of an entry point. A route without <see cref="HostSni"/> takes
+    /// every connection, so it needs an entry point that doesn't serve HTTP routes.
+    /// </remarks>
     public string? EntryPoint { get; set; }
 
     /// <summary>

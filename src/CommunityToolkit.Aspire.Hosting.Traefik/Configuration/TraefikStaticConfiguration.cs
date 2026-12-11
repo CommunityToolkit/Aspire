@@ -136,6 +136,42 @@ internal static class TraefikStaticConfiguration
         // container (Traefik's own arguments, or another container's environment).
         new(traefik, entryPointName, KnownNetworkIdentifiers.LocalhostNetwork);
 
+    /// <summary>
+    /// Gets the certificate resolvers of a managed Traefik whose challenge can't reach it, because the challenge's entry
+    /// point is published on another host port than the one the certificate authority connects to.
+    /// </summary>
+    /// <param name="traefik">The managed Traefik.</param>
+    /// <returns>One message per resolver that won't get certificates unless something in front of the host maps the port.</returns>
+    /// <remarks>
+    /// Let's Encrypt connects to port 443 for TLS-ALPN-01 and to port 80 for HTTP-01, whatever port Traefik is published
+    /// on. A firewall or router in front of the host can still forward those ports, so this is a warning, not an error.
+    /// DNS-01 doesn't connect to Traefik at all.
+    /// https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/
+    /// </remarks>
+    public static List<string> GetAcmeChallengePortWarnings(TraefikResource traefik)
+    {
+        var warnings = new List<string>();
+        if (traefik.PublishExternal is not null)
+        {
+            return warnings;
+        }
+
+        foreach (var resolver in traefik.AcmeResolvers.Where(r => r.DnsChallenge is null))
+        {
+            var (entryPoint, requiredPort, challenge) = resolver.Challenge is TraefikAcmeChallenge.Http
+                ? (TraefikResource.WebEntryPointName, TraefikResource.WebTargetPort, "HTTP-01")
+                : (TraefikResource.WebSecureEntryPointName, TraefikResource.WebSecureTargetPort, "TLS-ALPN-01");
+
+            if (traefik.GetPublishPort(entryPoint) is { } port && port != requiredPort)
+            {
+                warnings.Add(FormattableString.Invariant(
+                    $"The certificate resolver '{resolver.Name}' of Traefik resource '{traefik.Name}' uses the {challenge} challenge, for which Let's Encrypt connects to port {requiredPort}, but the '{entryPoint}' entry point is published on port {port}. Certificates are only issued if port {requiredPort} is forwarded to it; otherwise publish it on port {requiredPort} or use WithDnsChallenge."));
+            }
+        }
+
+        return warnings;
+    }
+
     private static void AddEntryPoints(TraefikResource traefik, IList<object> args, bool isPublishMode)
     {
         // TLS for every HTTP router on the entry point, including routers that don't come from Aspire routes: run mode

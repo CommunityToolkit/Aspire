@@ -637,4 +637,86 @@ public class TraefikRoutingTests(ITestOutputHelper testOutputHelper)
 
         return context.Urls;
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RouteOnWebCantBeReachedWithHttpsRedirect(bool isPublishMode)
+    {
+        using var builder = isPublishMode
+            ? TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish)
+            : TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithHttpsRedirect();
+
+        builder.AddContainer("api", "image")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithTraefikRoute(traefik, route =>
+            {
+                route.Host = ReferenceExpression.Create($"api.example.com");
+                route.EntryPoint = TraefikResource.WebEntryPointName;
+            });
+
+        using var app = builder.Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TraefikRoutingSubscriber.ApplyRoutes(app.Services.GetRequiredService<DistributedApplicationModel>(), isPublishMode));
+        Assert.Equal(
+            "The Traefik route 'api' of resource 'api' uses the entry point 'web', but 'traefik' redirects every request on it to HTTPS (WithHttpsRedirect), so the route would never be reached. Leave TraefikRouteOptions.EntryPoint unset to use 'websecure', or remove WithHttpsRedirect.",
+            exception.Message);
+    }
+
+    [Fact]
+    public void HttpsRedirectReportsTheProtectedRouteRatherThanItsSignInRoute()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithHttpsRedirect();
+        var sso = traefik.AddOAuth2ProxyForwardAuth("sso", ReferenceExpression.Create($"https://login.example.com"), "client", builder.AddParameter("client-secret", "secret", secret: true));
+
+        // The sign-in route of oauth2-proxy copies the entry point and comes first in the model, but the mistake is the
+        // protected route's.
+        builder.AddContainer("app", "image")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithTraefikRoute(traefik, route =>
+            {
+                route.Host = ReferenceExpression.Create($"app.dev.localhost");
+                route.EntryPoint = TraefikResource.WebEntryPointName;
+                route.Middlewares.Add(sso.Resource);
+            });
+
+        using var app = builder.Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => TraefikRoutingSubscriber.ApplyRoutes(app.Services.GetRequiredService<DistributedApplicationModel>(), isPublishMode: false));
+        Assert.StartsWith("The Traefik route 'app' of resource 'app' uses the entry point 'web'", exception.Message);
+    }
+
+    [Fact]
+    public void HttpsRedirectAllowsRoutesOnOtherEntryPoints()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithHttpsRedirect()
+            .WithEntryPoint("admin", targetPort: 9443, scheme: "https");
+
+        builder.AddContainer("api", "image")
+            .WithHttpEndpoint(targetPort: 8080)
+            .WithTraefikRoute(traefik, "api.example.com")
+            .WithTraefikRoute(traefik, route =>
+            {
+                route.Host = ReferenceExpression.Create($"admin.example.com");
+                route.EntryPoint = "admin";
+            });
+
+        using var app = builder.Build();
+
+        TraefikRoutingSubscriber.ApplyRoutes(app.Services.GetRequiredService<DistributedApplicationModel>(), isPublishMode: false);
+
+        Assert.Equal(2, traefik.Resource.Routes.Count);
+    }
 }

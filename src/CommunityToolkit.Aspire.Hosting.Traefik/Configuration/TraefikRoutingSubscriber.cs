@@ -125,7 +125,16 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
                 // run mode they map to the managed container's (see TraefikResource.GetRunEntryPoint).
                 if (annotation.Options.EntryPoint is { } entryPoint && (!isPublishMode || annotation.Traefik.PublishExternal is null))
                 {
-                    ValidateEntryPoint(annotation.Traefik, resource, routerName, isPublishMode ? entryPoint : annotation.Traefik.GetRunEntryPoint(entryPoint)!, "HTTP", isUdp: false);
+                    var traefikEntryPoint = isPublishMode ? entryPoint : annotation.Traefik.GetRunEntryPoint(entryPoint)!;
+                    ValidateEntryPoint(annotation.Traefik, resource, routerName, traefikEntryPoint, "HTTP", isUdp: false);
+
+                    // The redirect is a catch-all router on `web` with a priority just below the maximum, so a route on
+                    // `web` would never answer. A sign-in route copies the entry point of the protected route, which is
+                    // reported instead.
+                    if (annotation.Traefik.HttpsRedirectEnabled && !annotation.IsSignInRoute && traefikEntryPoint == TraefikResource.WebEntryPointName)
+                    {
+                        throw new InvalidOperationException($"The Traefik route '{routerName}' of resource '{resource.Name}' uses the entry point '{TraefikResource.WebEntryPointName}', but '{annotation.Traefik.Name}' redirects every request on it to HTTPS (WithHttpsRedirect), so the route would never be reached. Leave {nameof(TraefikRouteOptions)}.{nameof(TraefikRouteOptions.EntryPoint)} unset to use '{TraefikResource.WebSecureEntryPointName}', or remove WithHttpsRedirect.");
+                    }
                 }
 
                 var endpoint = ResolveEndpoint(resourceWithEndpoints, annotation.Options.EndpointName);
@@ -397,6 +406,29 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether HTTP routers listen on an entry point of the managed Traefik: <c>web</c> and
+    /// <c>websecure</c>, custom <c>http</c> and <c>https</c> entry points, and any entry point an HTTP route names.
+    /// </summary>
+    /// <param name="traefik">The managed Traefik, whose HTTP routes are already resolved.</param>
+    /// <param name="entryPoint">The entry point.</param>
+    /// <param name="isPublishMode">Whether the application is being published.</param>
+    /// <returns><see langword="true"/> when HTTP routers can listen on the entry point.</returns>
+    private static bool ServesHttp(TraefikResource traefik, string entryPoint, bool isPublishMode)
+    {
+        if (entryPoint is TraefikResource.WebEntryPointName or TraefikResource.WebSecureEntryPointName)
+        {
+            return true;
+        }
+
+        if (traefik.Annotations.OfType<EndpointAnnotation>().FirstOrDefault(e => e.Name == entryPoint) is { UriScheme: "http" or "https" })
+        {
+            return true;
+        }
+
+        return traefik.Routes.Any(r => (isPublishMode ? r.Options.EntryPoint : traefik.GetRunEntryPoint(r.Options.EntryPoint)) == entryPoint);
+    }
+
     private static void ValidateBackendTls(TraefikResource traefik, IResource resource, string routerName, EndpointReference endpoint, TraefikBackendTlsOptions backendTls, bool isPublishMode)
     {
         // Traefik only uses a transport's TLS settings for an `https` server, so they would be ignored silently.
@@ -614,6 +646,14 @@ internal sealed class TraefikRoutingSubscriber : IDistributedApplicationEventing
                 if (!isPublishMode || traefik.PublishExternal is null)
                 {
                     ValidateEntryPoint(traefik, resource, routerName, entryPoint, protocol.ToUpperInvariant(), isUdp: tcp is null);
+
+                    // TCP routers run before the HTTP routers of an entry point, and a route without a server name has
+                    // the rule HostSNI(`*`), which takes every connection, so the HTTP routes would stop answering.
+                    // https://doc.traefik.io/traefik/reference/routing-configuration/tcp/routing/rules-and-priority/
+                    if (tcp is { HostSni: null } && ServesHttp(traefik, entryPoint, isPublishMode))
+                    {
+                        throw new InvalidOperationException($"The Traefik TCP route '{routerName}' of resource '{resource.Name}' takes every connection on the entry point '{entryPoint}' (HostSNI(`*`)), which also serves HTTP routes, so they would stop answering. Give the route an entry point of its own with WithEntryPoint, or set {nameof(TraefikTcpRouteOptions.HostSni)} with {nameof(TraefikTcpRouteOptions.Tls)} or {nameof(TraefikTcpRouteOptions.TlsPassthrough)}.");
+                    }
 
                     if (tcp?.CertResolver is { } certResolver)
                     {

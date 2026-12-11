@@ -4,9 +4,12 @@
 #pragma warning disable ASPIREPIPELINES003
 #pragma warning disable ASPIRECERTIFICATES001
 
+using System.Collections.Concurrent;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using CommunityToolkit.Aspire.Testing;
 
@@ -193,5 +196,99 @@ public class TraefikCertificateTests(ITestOutputHelper testOutputHelper)
         }
 
         return values;
+    }
+
+    [Fact]
+    public void AcmeChallengeOnAnotherPublicPortWarns()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        // The port is set before the resolver: the check reads the final ports.
+        var traefik = builder.AddTraefik("traefik")
+            .WithHostHttpsPort(8443)
+            .WithHostPort(8080)
+            .WithLetsEncrypt("admin@example.com")
+            .WithLetsEncrypt("admin@example.com", resolverName: "http", challenge: TraefikAcmeChallenge.Http);
+
+        Assert.Equal(
+            [
+                "The certificate resolver 'letsencrypt' of Traefik resource 'traefik' uses the TLS-ALPN-01 challenge, for which Let's Encrypt connects to port 443, but the 'websecure' entry point is published on port 8443. Certificates are only issued if port 443 is forwarded to it; otherwise publish it on port 443 or use WithDnsChallenge.",
+                "The certificate resolver 'http' of Traefik resource 'traefik' uses the HTTP-01 challenge, for which Let's Encrypt connects to port 80, but the 'web' entry point is published on port 8080. Certificates are only issued if port 80 is forwarded to it; otherwise publish it on port 80 or use WithDnsChallenge.",
+            ],
+            TraefikStaticConfiguration.GetAcmeChallengePortWarnings(traefik.Resource));
+    }
+
+    [Fact]
+    public void AcmeChallengeOnItsStandardPortDoesNotWarn()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        // Each challenge only depends on its own port, and DNS-01 on none.
+        var traefik = builder.AddTraefik("traefik")
+            .WithHostPort(8080)
+            .WithLetsEncrypt("admin@example.com")
+            .WithLetsEncrypt("admin@example.com", resolverName: "dns")
+            .WithDnsChallenge("cloudflare", dns => dns.ResolverName = "dns");
+
+        Assert.Empty(TraefikStaticConfiguration.GetAcmeChallengePortWarnings(traefik.Resource));
+
+        traefik.WithHostHttpsPort(8443);
+        traefik.WithDnsChallenge("cloudflare");
+
+        Assert.Empty(TraefikStaticConfiguration.GetAcmeChallengePortWarnings(traefik.Resource));
+    }
+
+    [Fact]
+    public void AcmeChallengePortsOfAnExternalTraefikAreNotChecked()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var traefik = builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithHostHttpsPort(8443)
+            .PublishAsExternal("proxy");
+
+        Assert.Empty(TraefikStaticConfiguration.GetAcmeChallengePortWarnings(traefik.Resource));
+    }
+
+    [Fact]
+    public async Task AcmeChallengePortWarningIsLoggedWhenPublishing()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var logs = new CapturingLoggerProvider();
+        builder.Services.AddSingleton<ILoggerProvider>(logs);
+
+        builder.AddTraefik("traefik")
+            .WithLetsEncrypt("admin@example.com")
+            .WithHostHttpsPort(8443);
+
+        using var app = builder.Build();
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(new BeforeStartEvent(app.Services, model));
+
+        var warning = Assert.Single(logs.Entries, e => e.Category == typeof(TraefikResource).FullName);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.StartsWith("The certificate resolver 'letsencrypt' of Traefik resource 'traefik' uses the TLS-ALPN-01 challenge", warning.Message);
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public ConcurrentQueue<(string Category, LogLevel Level, string Message)> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class CapturingLogger(CapturingLoggerProvider provider, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                provider.Entries.Enqueue((category, logLevel, formatter(state, exception)));
+        }
     }
 }
