@@ -14,7 +14,7 @@
   "dependencies": {
     "@ai-sdk/azure": "^4.0.133",
     "@azure/identity": "^4.14.1",
-    "ai": "^7.0.173",
+    "ai": "^7.0.184",
     "express": "^5.3.0",
     "zod": "^4.6.7"
   },
