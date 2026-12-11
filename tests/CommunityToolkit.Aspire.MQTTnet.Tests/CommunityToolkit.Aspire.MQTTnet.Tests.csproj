@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="..\..\src\CommunityToolkit.Aspire.MQTTnet\CommunityToolkit.Aspire.MQTTnet.csproj" />
+    <ProjectReference Include="..\..\src\CommunityToolkit.Aspire.Hosting.Mosquitto\CommunityToolkit.Aspire.Hosting.Mosquitto.csproj" />
+    <ProjectReference Include="..\..\examples\mosquitto\CommunityToolkit.Aspire.Hosting.Mosquitto.AppHost\CommunityToolkit.Aspire.Hosting.Mosquitto.AppHost.csproj" />
+    <ProjectReference Include="..\CommunityToolkit.Aspire.Testing\CommunityToolkit.Aspire.Testing.csproj" />
+  </ItemGroup>
+
+</Project>
