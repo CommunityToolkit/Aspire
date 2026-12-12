@@ -456,7 +456,7 @@ public static partial class PerlAppResourceBuilderExtensions
             {
                 throw new InvalidOperationException(
                     "PerlPackageManagerAnnotation is required when installing packages. " +
-                    "Ensure the resource was created via AddPerlScript or AddPerlApi.");
+                    "Ensure the resource was created via AddPerlScript, AddPerlApi, or AddMojoliciousApp.");
             }
 
             var command = ResolveInstallerCommand(resource.Resource, packageManager, installerBuilder);
@@ -539,7 +539,7 @@ public static partial class PerlAppResourceBuilderExtensions
             {
                 throw new InvalidOperationException(
                     "PerlPackageManagerAnnotation is required for project dependency installation. " +
-                    "Ensure the resource was created via AddPerlScript or AddPerlApi.");
+                    "Ensure the resource was created via AddPerlScript, AddPerlApi, or AddMojoliciousApp.");
             }
 
             var command = ResolveInstallerCommand(resource.Resource, packageManager, installerBuilder);

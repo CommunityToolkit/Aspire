@@ -14,6 +14,8 @@ namespace Aspire.Hosting;
 public static partial class PerlAppResourceBuilderExtensions
 {
     private const PerlPackageManager DefaultPackageManager = PerlPackageManager.Cpan;
+    private const string MojoliciousHttpEndpointName = "http";
+    private const int MojoliciousTargetPort = 3000;
 
     /// <summary>
     /// Adds a Perl script resource (worker, CLI tool, background service) to the application model.
@@ -94,6 +96,111 @@ public static partial class PerlAppResourceBuilderExtensions
         => AddPerlAppCore(builder, resourceName, appDirectory, EntrypointType.API, scriptName, "daemon");
 
     /// <summary>
+    /// Adds a Mojolicious application to the application model.
+    /// </summary>
+    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/> to add the resource to.</param>
+    /// <param name="resourceName">The name of the resource.</param>
+    /// <param name="appDirectory">
+    /// The path to the directory containing the Mojolicious application. Resolved relative to the
+    /// AppHost project directory and used as the resource's working directory.
+    /// </param>
+    /// <param name="scriptName">
+    /// The application script path, relative to <paramref name="appDirectory"/>.
+    /// </param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <remarks>
+    /// On Unix and macOS, the run-mode application is launched with <c>morbo</c> for
+    /// automatic reload. Windows uses the <c>daemon</c> command because Strawberry Perl
+    /// cannot provide the fork emulation required by <c>morbo</c>.
+    /// In publish mode, generated containers use <c>perl &lt;scriptName&gt; daemon</c>.
+    /// An HTTP endpoint and the <c>PORT</c> and <c>MOJO_LISTEN</c> environment variables are
+    /// configured automatically for both modes.
+    /// </remarks>
+    /// <example>
+    /// <code lang="csharp">
+    /// var builder = DistributedApplication.CreateBuilder(args);
+    ///
+    /// var api = builder.AddMojoliciousApp("perl-api", "../perl-api", "app.pl")
+    ///     .WithCarton()
+    ///     .WithLocalLib("local");
+    ///
+    /// builder.AddProject&lt;Projects.Frontend&gt;("frontend")
+    ///     .WithReference(api);
+    ///
+    /// builder.Build().Run();
+    /// </code>
+    /// </example>
+    [AspireExport]
+    public static IResourceBuilder<PerlAppResource> AddMojoliciousApp(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string resourceName,
+        string appDirectory,
+        string scriptName)
+    {
+        var useMojoliciousRunCommand = !OperatingSystem.IsWindows();
+        var resourceBuilder = AddPerlAppCore(
+            builder,
+            resourceName,
+            appDirectory,
+            EntrypointType.API,
+            scriptName,
+            "daemon",
+            useMojoliciousRunCommand);
+
+        resourceBuilder.WithAnnotation(new PerlMojoliciousAppAnnotation());
+
+        var isPublishMode = builder.ExecutionContext.IsPublishMode;
+        resourceBuilder
+            .WithHttpEndpoint(
+                name: MojoliciousHttpEndpointName,
+                targetPort: isPublishMode ? MojoliciousTargetPort : null,
+                env: "PORT")
+            .WithEndpoint(MojoliciousHttpEndpointName, endpoint =>
+            {
+                endpoint.TargetHost = isPublishMode ? "0.0.0.0" : "127.0.0.1";
+            });
+
+        var endpoint = resourceBuilder.GetEndpoint(MojoliciousHttpEndpointName);
+        resourceBuilder.WithEnvironment(context =>
+        {
+            context.EnvironmentVariables["MOJO_LISTEN"] = context.ExecutionContext.IsPublishMode
+                ? ReferenceExpression.Create(
+                    $"http://0.0.0.0:{endpoint.Property(EndpointProperty.TargetPort)}")
+                : ReferenceExpression.Create(
+                    $"{endpoint.EndpointAnnotation.UriScheme}://{endpoint.EndpointAnnotation.TargetHost ?? "127.0.0.1"}:{endpoint.Property(EndpointProperty.TargetPort)}");
+        });
+
+        if (builder.ExecutionContext.IsRunMode && useMojoliciousRunCommand)
+        {
+            resourceBuilder.WithEnvironment(_ =>
+            {
+                if (ResolveMojoliciousExecutable(resourceBuilder.Resource) is { } executable)
+                {
+                    resourceBuilder.WithCommand(executable);
+                }
+            });
+
+            builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+            {
+                if (ResolveLocalLibPath(resourceBuilder.Resource) is { } localLibPath)
+                {
+                    resourceBuilder.WithEnvironment(context =>
+                    {
+                        PrependPathEntry(
+                            context.EnvironmentVariables,
+                            Path.Combine(localLibPath, "bin"));
+                    });
+                }
+
+                ConfigureMojoliciousRequiredCommand(resourceBuilder);
+                return Task.CompletedTask;
+            });
+        }
+
+        return resourceBuilder;
+    }
+
+    /// <summary>
     /// Adds a Perl module to the application model. The module is executed using
     /// <c>perl -MModule::Name -e "Module::Name-&gt;run()"</c>.
     /// </summary>
@@ -137,7 +244,7 @@ public static partial class PerlAppResourceBuilderExtensions
 
 
     /// <summary>
-    /// Core implementation used by all <c>AddPerl*</c> entrypoint helpers.
+    /// Core implementation used by all Perl application entrypoint helpers.
     /// Resolves the working directory, wires command/arguments, configures
     /// required command checks, telemetry environment variables, and mode-specific
     /// startup/publish behavior.
@@ -148,10 +255,14 @@ public static partial class PerlAppResourceBuilderExtensions
     /// <param name="entrypointType">How the entrypoint should be invoked.</param>
     /// <param name="entrypoint">The script/module/executable entrypoint.</param>
     /// <param name="typeOfApi">Optional API subcommand such as <c>daemon</c>.</param>
+    /// <param name="useMojoliciousRunCommand">
+    /// Whether API resources should use <c>morbo</c> in run mode instead of invoking the
+    /// Perl interpreter with the configured API subcommand.
+    /// </param>
     /// <returns>The configured Perl application resource builder.</returns>
     private static IResourceBuilder<PerlAppResource> AddPerlAppCore(
         IDistributedApplicationBuilder builder, string resourceName, string appDirectory, EntrypointType entrypointType,
-        string entrypoint, string? typeOfApi = null)
+        string entrypoint, string? typeOfApi = null, bool useMojoliciousRunCommand = false)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(resourceName);
@@ -171,7 +282,11 @@ public static partial class PerlAppResourceBuilderExtensions
         string scriptPath = entrypoint;
 
         // Determine command and args based on entrypoint type
-        var command = entrypointType == EntrypointType.Executable ? entrypoint : "perl";
+        var command = entrypointType == EntrypointType.Executable
+            ? entrypoint
+            : useMojoliciousRunCommand && builder.ExecutionContext.IsRunMode
+                ? "morbo"
+                : "perl";
 
         var resourceBuilder = builder
             .AddResource(resource)
@@ -197,7 +312,11 @@ public static partial class PerlAppResourceBuilderExtensions
                 // Executable runs directly — no perl interpreter args needed
                 break;
             case EntrypointType.API:
-                if (typeOfApi is not null)
+                if (useMojoliciousRunCommand && builder.ExecutionContext.IsRunMode)
+                {
+                    resourceBuilder.WithArgs(scriptPath);
+                }
+                else if (typeOfApi is not null)
                 {
                     resourceBuilder.WithArgs(scriptPath, typeOfApi);
                 }
@@ -417,8 +536,13 @@ public static partial class PerlAppResourceBuilderExtensions
         // Resolve the perl executable from the perlbrew environment
         var perlExecutable = environment.GetExecutable("perl");
 
-        // Switch the resource's command to use the perlbrew perl
-        builder.WithCommand(perlExecutable);
+        // Mojolicious uses morbo in run mode. Keep command-name resolution so local::lib and
+        // perlbrew PATH entries can determine which installed morbo executable is used.
+        if (!builder.ApplicationBuilder.ExecutionContext.IsRunMode ||
+            !builder.Resource.TryGetLastAnnotation<PerlMojoliciousAppAnnotation>(out _))
+        {
+            builder.WithCommand(perlExecutable);
+        }
 
         // Attach the annotation with the resolved environment
         builder.WithAnnotation(new PerlbrewEnvironmentAnnotation(normalizedVersion, "perlbrew")
@@ -630,6 +754,70 @@ public static partial class PerlAppResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Resolves a Mojolicious development server from the resource's isolated Perl environments.
+    /// </summary>
+    /// <param name="resource">The Mojolicious Perl resource.</param>
+    /// <returns>The installed <c>morbo</c> path, or <c>null</c> to resolve it from <c>PATH</c>.</returns>
+    internal static string? ResolveMojoliciousExecutable(PerlAppResource resource)
+    {
+        if (ResolveLocalLibPath(resource) is { } localLibRoot &&
+            ResolveExecutable(Path.Combine(localLibRoot, "bin"), "morbo") is { } localExecutable)
+        {
+            return localExecutable;
+        }
+
+        if (resource.TryGetLastAnnotation<PerlbrewEnvironmentAnnotation>(out var perlbrewAnnotation) &&
+            perlbrewAnnotation.Environment is { } perlbrewEnvironment)
+        {
+            return ResolveExecutable(perlbrewEnvironment.BinPath, "morbo");
+        }
+
+        return null;
+    }
+
+    private static string? ResolveExecutable(string directory, string command)
+    {
+        var candidate = Path.Combine(directory, command);
+        return File.Exists(candidate) ? candidate : null;
+    }
+
+    private static void ConfigureMojoliciousRequiredCommand(
+        IResourceBuilder<PerlAppResource> resourceBuilder)
+    {
+        var resource = resourceBuilder.Resource;
+        if (WillInstallMojolicious(resource))
+        {
+            return;
+        }
+
+        var command = ResolveMojoliciousExecutable(resource) ?? "morbo";
+
+#pragma warning disable ASPIRECOMMAND001
+        if (!resource.Annotations.OfType<RequiredCommandAnnotation>()
+                .Any(annotation => annotation.Command == command))
+        {
+            resourceBuilder.WithRequiredCommand(
+                command,
+                "https://metacpan.org/pod/Mojolicious");
+        }
+#pragma warning restore ASPIRECOMMAND001
+    }
+
+    private static bool WillInstallMojolicious(PerlAppResource resource)
+    {
+        if (resource.Annotations.OfType<PerlProjectInstallerAnnotation>().Any())
+        {
+            return true;
+        }
+
+        return resource.Annotations
+            .OfType<PerlModuleInstallerAnnotation>()
+            .Any(annotation =>
+                annotation.PackageName.Equals("Mojolicious", StringComparison.Ordinal) ||
+                annotation.PackageName.StartsWith("Mojolicious::", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Applies perlbrew environment variables to an environment-variable dictionary.
     /// </summary>
     /// <param name="environmentVariables">The destination environment variable map.</param>
@@ -684,6 +872,21 @@ public static partial class PerlAppResourceBuilderExtensions
             environmentVariables["PERL_MM_OPT"] = $"INSTALL_BASE={localLibPath}";
             environmentVariables["PERL_MB_OPT"] = $"--install_base {localLibPath}";
         }
+    }
+
+    private static void PrependPathEntry(
+        IDictionary<string, object> environmentVariables,
+        string binPath)
+    {
+        var existingPath = environmentVariables.TryGetValue("PATH", out var configuredPath)
+            ? configuredPath?.ToString()
+            : Environment.GetEnvironmentVariable("PATH");
+        var entries = (existingPath ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(entry => !string.Equals(entry, binPath, StringComparison.Ordinal))
+            .Prepend(binPath);
+
+        environmentVariables["PATH"] = string.Join(Path.PathSeparator, entries);
     }
 
     /// <summary>

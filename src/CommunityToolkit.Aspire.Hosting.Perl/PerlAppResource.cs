@@ -27,13 +27,12 @@ namespace Aspire.Hosting.ApplicationModel;
 /// </para>
 /// </remarks>
 /// <example>
-/// Add a Perl web application using Mojolicious or Dancer2:
+/// Add a Mojolicious web application:
 /// <code lang="csharp">
 /// var builder = DistributedApplication.CreateBuilder(args);
 /// 
-/// var perl = builder.AddPerlApi("api", "../perl-api", "app.pl")
-///     .WithHttpEndpoint(port: 5000)
-///     .WithArgs("--host", "0.0.0.0");
+/// var perl = builder.AddMojoliciousApp("api", "../perl-api", "app.pl")
+///     .WithCarton();
 /// 
 /// builder.AddProject&lt;Projects.Frontend&gt;("frontend")
 ///     .WithReference(perl);

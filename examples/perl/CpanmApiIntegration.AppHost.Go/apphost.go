@@ -9,15 +9,12 @@ func main() {
 	builder, err := aspire.CreateBuilder()
 	check(err)
 
-	perlAPI := builder.AddPerlApi("perl-api", ".", "../scripts/API.pl")
+	perlAPI := builder.AddMojoliciousApp("perl-api", ".", "../scripts/API.pl")
 	perlAPI.WithCpanMinus()
 	perlAPI.WithPackage("Mojolicious::Lite", &aspire.WithPackageOptions{
 		Force: aspire.BoolPtr(true), SkipTest: aspire.BoolPtr(true),
 	})
 	perlAPI.WithLocalLib(&aspire.WithLocalLibOptions{Path: aspire.StringPtr("local")})
-	perlAPI.WithHttpEndpoint(&aspire.WithHttpEndpointOptions{
-		Name: aspire.StringPtr("http"), Env: aspire.StringPtr("PORT"),
-	})
 	check(perlAPI.Err())
 
 	driver := builder.AddPerlScript("perl-driver", "../scripts", "driver.pl")
