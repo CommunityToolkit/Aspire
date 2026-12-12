@@ -15,6 +15,30 @@ public class PublishDockerfileArtifactsTests
 {
     private const string ResourceName = "perl-app";
 
+    [Fact]
+    public async Task Publish_Mojolicious_UsesDaemonWithoutReload()
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp, includeCpanfile: false);
+
+        var result = await PublishAsync(temp, appDir, mojolicious: true);
+
+        var dockerfile = await File.ReadAllTextAsync(result.DockerfilePath, TestContext.Current.CancellationToken);
+        Assert.Contains("ENTRYPOINT [\"perl\",\"app.pl\",\"daemon\"]", dockerfile);
+        Assert.DoesNotContain("morbo", dockerfile, StringComparison.Ordinal);
+
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(result.OutputDirectory, "aspire-manifest.json"),
+            TestContext.Current.CancellationToken));
+        var resource = manifest.RootElement.GetProperty("resources").GetProperty(ResourceName);
+        var environment = resource.GetProperty("env");
+
+        Assert.Equal("{perl-app.bindings.http.targetPort}", environment.GetProperty("PORT").GetString());
+        Assert.Equal(
+            "http://0.0.0.0:{perl-app.bindings.http.targetPort}",
+            environment.GetProperty("MOJO_LISTEN").GetString());
+    }
+
     [Theory, RequiresDocker]
     [InlineData(false)]
     [InlineData(true)]
@@ -561,14 +585,17 @@ public class PublishDockerfileArtifactsTests
     private static async Task<PublishResult> PublishAsync(
         TempDirectory temp,
         string appDir,
-        Action<IResourceBuilder<PerlAppResource>>? configure = null)
+        Action<IResourceBuilder<PerlAppResource>>? configure = null,
+        bool mojolicious = false)
     {
         var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
 
         var builder = DistributedApplication.CreateBuilder(
             ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
 
-        var app = builder.AddPerlScript(ResourceName, appDir, "app.pl");
+        var app = mojolicious
+            ? builder.AddMojoliciousApp(ResourceName, appDir, "app.pl")
+            : builder.AddPerlScript(ResourceName, appDir, "app.pl");
         configure?.Invoke(app);
 
         using (var distributedApp = builder.Build())
