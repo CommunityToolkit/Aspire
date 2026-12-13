@@ -31,7 +31,8 @@ public static class OpenTelemetryCollectorRoutingExtensions
                 ? OpenTelemetryCollectorResource.HttpEndpointName
                 : OpenTelemetryCollectorResource.GrpcEndpointName;
             var endpoint = collectorBuilder.Resource.GetEndpoint(endpointName);
-            callback.Logger.LogDebug("Forwarding Telemetry for {name} to the collector on {endpoint}", builder.Resource.Name, endpoint.Url);
+            // Log the endpoint name, not endpoint.Url: in publish mode no endpoint is allocated and reading Url throws.
+            callback.Logger.LogDebug("Forwarding Telemetry for {name} to the {endpoint} endpoint of collector {collector}", builder.Resource.Name, endpointName, collectorBuilder.Resource.Name);
 
             if (!callback.EnvironmentVariables.TryAdd("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint))
             {
