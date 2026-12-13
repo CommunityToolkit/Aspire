@@ -24,6 +24,21 @@ public sealed class TagPolicyTests
     }
 
     [Theory]
+    [InlineData("0.34.4", "0.40.21", true)]
+    [InlineData("0.34.4", "0.34.5", false)]
+    [InlineData("0.34.4", "1.0.0", true)]
+    [InlineData("1.2.3", "2.0.0", true)]
+    [InlineData("1.2.3", "1.3.0", false)]
+    [InlineData("1.2.3", "0.9.0", false)]
+    [InlineData("0.34.4", "0.40.21-rocm", false)]
+    [InlineData("v1.2.3", "2.0.0", false)]
+    [InlineData("1.2", "2.0.0", false)]
+    public void IdentifiesNewerReleaseLinesOutsideTheAutomaticBoundary(string current, string candidate, bool newerLine)
+    {
+        Assert.Equal(newerLine, ReleaseTag.Parse(current)!.IsNewerReleaseLine(ReleaseTag.Parse(candidate)!));
+    }
+
+    [Theory]
     [InlineData("latest")]
     [InlineData("debian")]
     [InlineData("1.99999999999999999999.0")]

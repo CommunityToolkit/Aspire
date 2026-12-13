@@ -12,7 +12,7 @@ applyTo: "src/CommunityToolkit.Aspire.Hosting.*/**/*.cs,eng/container-images/**"
 - Preserve upstream prefixes, precision and suffixes. Do not convert a legitimate upstream tag into SemVer or `latest` for consistency.
 - Builders and mutable public settings use the constants for defaults; preserve caller overrides.
 - Flare's four holders and vLLM's two holders have coordinated tags. Add/update their policy and relationship checks together.
-- Keep k6's browser and SurrealDb's run-mode derived variants working; update `TagPolicy` when adding derived variants or compatibility relationships.
+- Keep k6's browser, SurrealDb's run-mode and Ollama's ROCm derived variants working; update `TagPolicy` when adding derived variants or compatibility relationships.
 - StableDiffusionCpp remains digest-pinned and explicitly excluded until tracking references are agreed. Perl publishing bases and Kind's delegated node version are also outside tagged-resource updates.
 - Flag new inline defaults, nonliteral/unclassified metadata, mismatched type/file names, extra holder members, or missing updater policy as review findings.
 - If changing a value-only XML summary inherited by public APIs, update it along with the constant.

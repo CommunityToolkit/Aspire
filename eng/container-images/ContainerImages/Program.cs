@@ -3,7 +3,7 @@ using System.Text;
 
 if (args.Length == 0 || args[0] is not ("validate" or "check" or "update"))
 {
-    Console.Error.WriteLine("Usage: ContainerImages <validate|check|update> --root <repository> [--report <markdown-path>]");
+    Console.Error.WriteLine("Usage: ContainerImages <validate|check|update> --root <repository> [--report <markdown-path>] [--release-lines <markdown-path>]");
     return 1;
 }
 
@@ -13,6 +13,7 @@ try
 {
     string? root = null;
     string? report = null;
+    string? releaseLines = null;
     for (var i = 1; i < args.Length; i += 2)
     {
         if (i + 1 == args.Length)
@@ -24,6 +25,7 @@ try
         {
             case "--root": root = Path.GetFullPath(args[i + 1]); break;
             case "--report": report = Path.GetFullPath(args[i + 1]); break;
+            case "--release-lines": releaseLines = Path.GetFullPath(args[i + 1]); break;
             default: throw new ArgumentException($"Unknown argument: {args[i]}");
         }
     }
@@ -53,6 +55,15 @@ try
         text.AppendLine($"- {line}");
     }
 
+    text.AppendLine("\n## Newer release lines available\n")
+        .AppendLine("Outside the automatic boundary (next major, or next minor for 0.x); not applied. Update manually after reviewing release notes.\n");
+    foreach (var line in plan.ReleaseLines)
+    {
+        Console.WriteLine($"Newer release line: {line.Image.Reference} -> {line.Tag}");
+    }
+
+    text.Append(plan.ReleaseLines.Count == 0 ? "None found.\n" : ReleaseLineReport.Table(plan.ReleaseLines));
+
     // Complete all discovery, network requests and rewrite preparation before touching source.
     var edits = plan.Updates.Select(u => (u.Image.Path, Content: ImageCatalog.ReplaceTag(u.Image, u.Tag))).ToArray();
     if (args[0] == "update")
@@ -66,6 +77,12 @@ try
     if (report is not null)
     {
         await File.WriteAllTextAsync(report, text.ToString(), cancellation.Token);
+    }
+
+    if (releaseLines is not null)
+    {
+        // Always written: an empty file tells the workflow to close the tracking issue.
+        await File.WriteAllTextAsync(releaseLines, ReleaseLineReport.IssueBody(plan.ReleaseLines), cancellation.Token);
     }
 
     Console.WriteLine($"{plan.Updates.Count} updates {(args[0] == "update" ? "applied" : "available (dry run)")}.");

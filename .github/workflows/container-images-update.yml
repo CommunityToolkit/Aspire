@@ -48,7 +48,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $command = if ($env:DRY_RUN -eq 'true') { 'check' } else { 'update' }
-          dotnet run --project eng/container-images/ContainerImages --configuration Release --no-build -- $command --root . --report "$env:RUNNER_TEMP/image-report.md"
+          dotnet run --project eng/container-images/ContainerImages --configuration Release --no-build -- $command --root . --report "$env:RUNNER_TEMP/image-report.md" --release-lines "$env:RUNNER_TEMP/release-lines.md"
           if ($LASTEXITCODE -ne 0) { throw 'Image discovery or registry validation failed; no PR will be published.' }
           Get-Content "$env:RUNNER_TEMP/image-report.md" >> $env:GITHUB_STEP_SUMMARY
       - name: Validate updated metadata
@@ -70,7 +70,54 @@ jobs:
           path: |
             ${{ runner.temp }}/image-updates.patch
             ${{ runner.temp }}/image-report.md
+            ${{ runner.temp }}/release-lines.md
           retention-days: 7
+
+  track-release-lines:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: container-image-updates
+          path: ${{ runner.temp }}/image-updates
+      - name: Create, refresh or close the release-line tracking issue
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $marker = '<!-- container-image-release-lines -->'
+          $body = [System.IO.File]::ReadAllText("$env:RUNNER_TEMP/image-updates/release-lines.md")
+          # Only issues opened by this workflow's bot identity are managed; others are never edited or closed.
+          $filter = '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and ((.body // "") | contains("' + $marker + '"))) | .number'
+          $existing = @(gh api --paginate "repos/$env:GH_REPO/issues?state=open&per_page=100" --jq $filter) | Sort-Object { [int]$_ } | Select-Object -First 1
+          if (!$body.Trim()) {
+            if ($existing) {
+              gh issue close $existing --repo $env:GH_REPO --reason completed --comment "No newer release lines remain ($env:RUN_URL)."
+              "Closed release-line tracking issue #$existing." >> $env:GITHUB_STEP_SUMMARY
+            }
+            exit 0
+          }
+          if (!$existing) {
+            $path = "$env:RUNNER_TEMP/release-lines-issue.md"
+            [System.IO.File]::WriteAllText($path, $body)
+            gh issue create --repo $env:GH_REPO --title 'Container images: newer release lines available' --body-file $path
+            exit 0
+          }
+          $current = gh api "repos/$env:GH_REPO/issues/$existing" --jq '.body // ""'
+          if (($current -join "`n").Replace("`r`n", "`n").Trim() -ceq $body.Replace("`r`n", "`n").Trim()) {
+            "Release-line tracking issue #$existing is already current." >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          @{ body = $body } | ConvertTo-Json -Compress | gh api --method PATCH "repos/$env:GH_REPO/issues/$existing" --input - | Out-Null
+          "Refreshed release-line tracking issue #$existing." >> $env:GITHUB_STEP_SUMMARY
 
   publish:
     needs: prepare

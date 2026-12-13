@@ -8,6 +8,6 @@ internal static class LavinMQContainerImageTags
     /// <summary>cloudamqp/lavinmq</summary>
     public const string Image = "cloudamqp/lavinmq";
 
-    /// <summary>2.10.0</summary>
-    public const string Tag = "2.10.0";
+    /// <summary>2.12.0</summary>
+    public const string Tag = "2.12.0";
 }

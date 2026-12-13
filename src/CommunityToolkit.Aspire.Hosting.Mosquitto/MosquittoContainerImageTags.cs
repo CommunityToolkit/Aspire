@@ -7,5 +7,5 @@ internal static class MosquittoContainerImageTags
     /// <remarks>eclipse-mosquitto</remarks>
     public const string Image = "library/eclipse-mosquitto";
 
-    public const string Tag = "2.1.2-alpine";
+    public const string Tag = "2.1.4-alpine";
 }

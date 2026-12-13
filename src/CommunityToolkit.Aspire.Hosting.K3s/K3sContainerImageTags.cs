@@ -6,5 +6,5 @@ internal static class K3sContainerImageTags
 
     public const string Image = "rancher/k3s";
 
-    public const string Tag = "v1.36.4-k3s1";
+    public const string Tag = "v1.37.3-k3s1";
 }
