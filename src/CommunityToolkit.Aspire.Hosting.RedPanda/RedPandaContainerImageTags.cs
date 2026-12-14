@@ -8,6 +8,6 @@ internal static class RedPandaContainerImageTags
     /// <summary>redpandadata/redpanda</summary>
     public const string Image = "redpandadata/redpanda";
 
-    /// <summary>v26.3.1</summary>
-    public const string Tag = "v26.3.1";
+    /// <summary>v26.3.2</summary>
+    public const string Tag = "v26.3.2";
 }
