@@ -6,5 +6,5 @@ internal static class MailPitContainerImageTags
 
     public const string Image = "axllent/mailpit";
 
-    public const string Tag = "v1.31.2";
+    public const string Tag = "v1.34.1";
 }

@@ -29,6 +29,21 @@ builder.AddPerlScript("my-worker", "scripts", "Worker.pl")
 builder.Build().Run();
 ```
 
+For a Mojolicious web application, use the framework helper:
+
+```csharp
+var api = builder.AddMojoliciousApp("perl-api", "../perl-api", "app.pl")
+    .WithCarton()
+    .WithLocalLib("local");
+
+builder.AddProject<Projects.Frontend>("frontend")
+    .WithReference(api);
+```
+
+`AddMojoliciousApp` creates the HTTP endpoint and listener configuration automatically. The
+application script can use standard `app->start;` startup without reading `PORT` or supplying
+`-l` options.
+
 If there are things to install, it should warn you in the dashboard.  You should see links to installation instructions.
 
 See notes about the appDirectory parameter below.
@@ -37,21 +52,49 @@ See notes about the appDirectory parameter below.
 
 ## Core Concepts
 
-The integration provides four entry points for adding Perl resources:
+The integration provides five entry points for adding Perl resources:
 
 | Method | Purpose | Runs |
 |--------|---------|------|
 | `AddPerlScript(name, appDirectory, scriptName)` | Adds a Perl script (worker, CLI tool, etc.) | `perl -s <scriptName>` |
 | `AddPerlApi(name, appDirectory, scriptName)` | Adds a Perl API server (e.g., Mojolicious `daemon`) | `perl <scriptName> daemon` |
+| `AddMojoliciousApp(name, appDirectory, scriptName)` | Adds a Mojolicious web app with development reload and automatic listener wiring | `morbo <scriptName>` on Unix/macOS; `perl <scriptName> daemon` on Windows and when published |
 | `AddPerlModule(name, appDirectory, moduleName)` | Runs a module's `run` method | `perl -M<moduleName> -e "<moduleName>->run()"` |
 | `AddPerlExecutable(name, appDirectory, executablePath)` | Runs a compiled binary or PAR-packed app without the `perl` interpreter | `<executablePath>` |
 
-All four create a `PerlAppResource` that appears in the Aspire dashboard and runs with `appDirectory`
+All five create a `PerlAppResource` that appears in the Aspire dashboard and runs with `appDirectory`
 as its working directory. All subsequent configuration methods (`.WithCpanMinus()`, `.WithLocalLib()`,
 etc.) chain off the resource builder.
 
 `AddPerlModule` doesn't add `appDirectory` to `@INC`. The module must provide a `run` method and be
 installed, under a `WithLocalLib` path, or in a directory you add to `PERL5LIB`.
+
+---
+
+## Mojolicious applications
+
+Use `AddMojoliciousApp` for applications that call `app->start;`:
+
+```csharp
+var api = builder.AddMojoliciousApp("perl-api", "../perl-api", "app.pl")
+    .WithCpanMinus()
+    .WithPackage("Mojolicious", skipTest: true)
+    .WithLocalLib("local");
+```
+
+The helper configures an `http` endpoint. In run mode, Aspire assigns the process port and sets
+`MOJO_LISTEN` to a localhost URL. Unix and macOS start `morbo app.pl` for automatic reload;
+Windows uses `perl app.pl daemon` because Strawberry Perl cannot support the fork emulation
+required by `morbo`. In publish mode, the endpoint binds `0.0.0.0:3000` and generated containers
+use `perl app.pl daemon`; development-only `morbo` does not enter the image.
+
+`PORT` and `MOJO_LISTEN` are set automatically and remain compatible with Aspire service discovery
+and `WithReference`. Standard Perl package-management helpers continue to apply. When
+`WithLocalLib` or `WithCarton` is used on Unix/macOS, its `bin` directory is placed before the
+perlbrew and system `PATH` entries so a locally installed `morbo` is used.
+
+Use `AddPerlApi` for non-Mojolicious Perl servers or when custom framework startup arguments and
+endpoint wiring are required.
 
 ---
 
@@ -101,7 +144,7 @@ scripts/                   ← working directory
     └── lib/perl5/...
 ```
 
-> **Key insight:** The script path in `AddPerlScript` / `AddPerlApi` is relative to `appDirectory`,
+> **Key insight:** The script path in `AddPerlScript`, `AddPerlApi`, and `AddMojoliciousApp` is relative to `appDirectory`,
 > not to `AppHost.cs`. So are `WithLocalLib` and cpanfile discovery, and the process runs in
 > `appDirectory`. Only `appDirectory` itself is resolved against the AppHost project directory.
 

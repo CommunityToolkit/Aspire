@@ -11,6 +11,6 @@ internal static class SurrealistContainerImageTags
     /// <summary>surrealdb/surrealist</summary>
     public const string Image = "surrealdb/surrealist";
 
-    /// <summary>3.9.12</summary>
-    public const string Tag = "3.9.12";
+    /// <summary>3.9.13</summary>
+    public const string Tag = "3.9.13";
 }

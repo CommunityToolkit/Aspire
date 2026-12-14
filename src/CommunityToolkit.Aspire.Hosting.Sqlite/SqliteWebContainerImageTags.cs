@@ -8,6 +8,6 @@ internal static class SqliteWebContainerImageTags
     /// <summary>coleifer/sqlite-web</summary>
     public const string Image = "coleifer/sqlite-web";
 
-    /// <summary>0.8.1</summary>
-    public const string Tag = "0.8.1";
+    /// <summary>0.8.2</summary>
+    public const string Tag = "0.8.2";
 }

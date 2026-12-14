@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.SqlServer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
     <PackageReference Include="Aspire.Hosting.AppHost" />

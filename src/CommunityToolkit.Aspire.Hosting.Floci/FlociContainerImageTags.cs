@@ -8,6 +8,6 @@ internal static class FlociContainerImageTags
     /// <summary>floci/floci</summary>
     public const string Image = "floci/floci";
 
-    /// <summary>2.5.0</summary>
-    public const string Tag = "2.5.0";
+    /// <summary>2.6.0</summary>
+    public const string Tag = "2.6.0";
 }

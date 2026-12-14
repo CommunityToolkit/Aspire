@@ -5,10 +5,11 @@
       <AdditionalPackageTags>client logto authentication oidc jwt</AdditionalPackageTags>
     </PropertyGroup>
 
-    <ItemGroup>
-      <PackageReference Include="Logto.AspNetCore.Authentication" />
-      <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
-      <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer"  />
-    </ItemGroup>
-</Project>
+      <ItemGroup>
+          <PackageReference Include="Logto.AspNetCore.Authentication" />
+          <PackageReference Include="Microsoft.Bcl.Cryptography" />
+          <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+          <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+          <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer"  />
+      </ItemGroup>
+    </Project>

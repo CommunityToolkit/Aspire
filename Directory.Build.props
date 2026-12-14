@@ -20,7 +20,7 @@
     <DotNetExtensionsVersion>10.0.15</DotNetExtensionsVersion>
     <DotNetExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetExtensionsVersion>
     <TestContainersVersion>4.14.0</TestContainersVersion>
-    <MEAIVersion>11.0.1</MEAIVersion>
+    <MEAIVersion>11.1.0</MEAIVersion>
     <ServiceDiscoveryVersion>11.0.0</ServiceDiscoveryVersion>
     <IsPackable>false</IsPackable>
     <MoqVersion>4.20.72</MoqVersion>
@@ -53,10 +53,4 @@
     <VersionPrefix>$(AspireMajorVersion).$(ToolkitMinorVersion).$(ToolkitPatchVersion)</VersionPrefix>
   </PropertyGroup>
 
-  <ItemGroup>
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-4mjw-xr5x-prpc" />
-    <!-- SQLitePCLRaw.lib.e_sqlite3 <= 2.1.11 depends on vulnerable SQLite < 3.50.2 (memory corruption).
-         No patched NuGet version available yet. Suppress until upstream ships a fix. -->
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-2m69-gcr7-jv3q" />
-  </ItemGroup>
 </Project>
