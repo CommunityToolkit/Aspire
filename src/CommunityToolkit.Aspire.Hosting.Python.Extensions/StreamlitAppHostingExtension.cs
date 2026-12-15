@@ -102,11 +102,6 @@ public static class StreamlitAppHostingExtension
         var streamlitBuilder = builder.AddResource(streamlitResource)
             .WithIconName("CodePyRectangle");
 
-        if (existingResource is ContainerResource)
-        {
-            streamlitBuilder.PublishAsDockerFile();
-        }
-
         return streamlitBuilder;
     }
 }

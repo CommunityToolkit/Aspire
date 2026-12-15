@@ -77,8 +77,9 @@ public class ResourceCreationTests
         var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
 
         var resource = Assert.Single(appModel.Resources, r => r.Name == "dashboard");
-        Assert.IsAssignableFrom<ContainerResource>(resource);
-        Assert.IsType<StreamlitAppResource>(streamlitBuilder.Resource);
+        Assert.IsType<StreamlitAppResource>(resource);
+        Assert.Single(resource.Annotations.OfType<DockerfileBuildAnnotation>());
+        Assert.Single(resource.Annotations.OfType<ManifestPublishingCallbackAnnotation>());
     }
 
     static string NormalizePathForCurrentPlatform(string path)
