@@ -11,6 +11,6 @@ internal static class OpenTelemetryCollectorContainerImageTags
     /// <summary>open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib</summary>
     public const string Image = "open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib";
 
-    /// <summary>0.166.0</summary>
-    public const string Tag = "0.166.0";
+    /// <summary>0.167.0</summary>
+    public const string Tag = "0.167.0";
 }
