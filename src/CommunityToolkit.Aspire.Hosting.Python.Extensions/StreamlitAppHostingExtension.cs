@@ -90,10 +90,22 @@ public static class StreamlitAppHostingExtension
             streamlitResource.Annotations.Add(annotation);
         }
 
-        // Replace the resource in the builder
-        builder.Resources.Remove(pythonBuilder.Resource);
+        // Replace the resource in the builder. In publish mode, AddPythonExecutable may have
+        // already replaced pythonBuilder.Resource with a container resource of the same name.
+        var existingResource = builder.Resources.FirstOrDefault(
+            r => string.Equals(r.Name, pythonBuilder.Resource.Name, StringComparison.OrdinalIgnoreCase));
+        if (existingResource is not null)
+        {
+            builder.Resources.Remove(existingResource);
+        }
+
         var streamlitBuilder = builder.AddResource(streamlitResource)
             .WithIconName("CodePyRectangle");
+
+        if (existingResource is ContainerResource)
+        {
+            streamlitBuilder.PublishAsDockerFile();
+        }
 
         return streamlitBuilder;
     }
