@@ -30,7 +30,7 @@ var db = postgres.AddDatabase("keycloakdb");
 
 // Using explicit username/password parameters
 var user = builder.AddParameter("keycloak-user");
-var pass = builder.AddParameter("keycloak-pass");
+var pass = builder.AddParameter("keycloak-pass", secret: true);
 
 var keycloak = builder.AddKeycloak("kc")
     .WithPostgres(db, user, pass);
@@ -51,6 +51,8 @@ Keycloak will be configured with:
 ---
 
 ## Notes
+
+For `AddAzurePostgresFlexibleServer`, install the separate [CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL](https://github.com/CommunityToolkit/Aspire/blob/main/src/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL/README.md) package.
 
 * Extension methods are in the `Aspire.Hosting` namespace for discoverability in AppHost projects.
 * If you add custom resource types, place them under `Aspire.Hosting.ApplicationModel`.

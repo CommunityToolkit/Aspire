@@ -8,28 +8,7 @@ namespace Aspire.Hosting;
 /// </summary>
 public static class KeycloakPostgresExtension
 {
-    private static IResourceBuilder<KeycloakResource> WithPostgresData(
-        this IResourceBuilder<KeycloakResource> builder,
-        IResourceBuilder<PostgresDatabaseResource> database,
-        bool xaEnabled = false)
-    {
-        var pgServer = database.Resource.Parent;
-        var ep = pgServer.GetEndpoint("tcp");
-
-        var dbName = database.Resource.DatabaseName;
-
-        var jdbcUrl = ReferenceExpression.Create(
-            $"jdbc:postgresql://{ep.Property(EndpointProperty.Host)}:{ep.Property(EndpointProperty.Port)}/{dbName}");
-
-        builder.WithEnvironment("KC_DB", "postgres")
-            .WithEnvironment("KC_DB_URL", jdbcUrl)
-            .WithEnvironment("KC_TRANSACTION_XA_ENABLED", xaEnabled.ToString().ToLower())
-            .WaitFor(database);
-
-        return builder;
-    }
-
-    private static ReferenceExpression ToRef(ParameterResource? value)
+    internal static ReferenceExpression ToRef(ParameterResource? value)
     {
         return value is null ? ReferenceExpression.Create($"postgres") : ReferenceExpression.Create($"{value}");
     }
@@ -67,10 +46,18 @@ public static class KeycloakPostgresExtension
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(database);
 
-        return WithPostgresData(builder, database, xaEnabled)
-            .WithEnvironment("KC_DB_USERNAME", ToRef(username?.Resource ?? 
-                                                     database.Resource.Parent.UserNameParameter))
-            .WithEnvironment("KC_DB_PASSWORD", ToRef(password?.Resource ?? 
-                                                     database.Resource.Parent.PasswordParameter));
+        var usernameReference = ToRef(username?.Resource ?? 
+                                      database.Resource.Parent.UserNameParameter);
+
+        var passwordReference = ToRef(password?.Resource ?? 
+                                      database.Resource.Parent.PasswordParameter);
+
+        return KeycloakPostgresConfiguration.WithPostgresData(
+            builder,
+            database,
+            database.Resource.JdbcConnectionString,
+            usernameReference,
+            passwordReference,
+            xaEnabled);
     }
 }
