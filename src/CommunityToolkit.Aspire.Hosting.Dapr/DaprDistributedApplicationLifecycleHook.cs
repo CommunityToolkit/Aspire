@@ -600,35 +600,40 @@ internal sealed class DaprDistributedApplicationLifecycleHook(
     }
     private async Task<string> GetBuildingBlockComponentAsync(DaprComponentResource component, Func<string, Task<string>> contentWriter, string defaultProvider, CancellationToken cancellationToken)
     {
-        // Start by trying to get the component from the app host directory
-        string daprAppHostRelativePath = GetAppHostRelativePath(component.Type);
+        string content = await GetBuildingBlockComponentContentAsync(
+            component,
+            GetAppHostRelativePath(component.Type),
+            GetDefaultComponentPath(component.Type),
+            defaultProvider,
+            logger,
+            cancellationToken).ConfigureAwait(false);
 
-        if (File.Exists(daprAppHostRelativePath))
+        return await contentWriter(content).ConfigureAwait(false);
+    }
+
+    internal static async Task<string> GetBuildingBlockComponentContentAsync(DaprComponentResource component, string appHostRelativePath, string defaultComponentPath, string defaultProvider, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        // Start by trying to get the component from the app host directory
+        if (File.Exists(appHostRelativePath))
         {
             logger.LogInformation("Using apphost relative path for dapr component '{ComponentName}'.", component.Name);
 
-            string newContent = await GetDefaultContent(component, daprAppHostRelativePath, cancellationToken).ConfigureAwait(false);
-
-            return await contentWriter(newContent).ConfigureAwait(false);
+            return await GetDefaultContent(component, appHostRelativePath, cancellationToken).ConfigureAwait(false);
         }
 
         // If the component is not found in the app host directory, try to get it from the default components directory
-        string daprDefaultStorePath = GetDefaultComponentPath(component.Type);
-
-        if (File.Exists(daprDefaultStorePath))
+        if (File.Exists(defaultComponentPath))
         {
             logger.LogInformation("Using default dapr path for component '{ComponentName}'.", component.Name);
 
-            string newContent = await GetDefaultContent(component, daprDefaultStorePath, cancellationToken).ConfigureAwait(false);
-
-            return await contentWriter(newContent).ConfigureAwait(false);
+            return await GetDefaultContent(component, defaultComponentPath, cancellationToken).ConfigureAwait(false);
         }
 
-        // If the component is not found in the default components directory, use the in-memory secret store
+        // If the component is not found in the default components directory, use the in-memory provider.
+        // The component's own configuration (for example WithMetadata("actorStateStore", "true")) still applies.
         logger.LogInformation("Using in-memory provider for dapr component '{ComponentName}'.", component.Name);
 
-        var content = new DaprComponentSchema(component.Name, defaultProvider).ToString();
-        return await contentWriter(content).ConfigureAwait(false);
+        return await GetDaprComponent(component, defaultProvider, cancellationToken).ConfigureAwait(false);
     }
 
     private string GetAppHostRelativePath(string componentName)
