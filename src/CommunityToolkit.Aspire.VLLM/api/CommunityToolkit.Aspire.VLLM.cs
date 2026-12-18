@@ -23,6 +23,8 @@ namespace CommunityToolkit.Aspire.VLLM
         public string? Key { get { throw null; } set { } }
 
         public string? Model { get { throw null; } set { } }
+
+        public System.TimeSpan? NetworkTimeout { get { throw null; } set { } }
     }
 }
 
@@ -48,6 +50,13 @@ namespace Microsoft.Extensions.Hosting
         public object? ServiceKey { get { throw null; } }
 
         public CommunityToolkit.Aspire.VLLM.VLLMClientSettings Settings { get { throw null; } }
+    }
+
+    public static partial class AspireVLLMEmbeddingGeneratorExtensions
+    {
+        public static AI.EmbeddingGeneratorBuilder<string, AI.Embedding<float>> AddEmbeddingGenerator(this AspireVLLMClientBuilder builder, string? modelId = null) { throw null; }
+
+        public static AI.EmbeddingGeneratorBuilder<string, AI.Embedding<float>> AddKeyedEmbeddingGenerator(this AspireVLLMClientBuilder builder, string? modelId = null) { throw null; }
     }
 
     public static partial class AspireVLLMExtensions
