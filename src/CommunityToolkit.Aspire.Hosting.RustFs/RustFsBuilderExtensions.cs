@@ -92,7 +92,8 @@ public static class RustFsBuilderExtensions
             .WithEnvironment("STORAGE_TYPE", "rustfs")
             .WithEnvironment(AccessKeyEnvVarName, $"{resource.AccessKey}")
             .WithEnvironment(SecretKeyEnvVarName, $"{resource.SecretKey}")
-            .WithHttpHealthCheck("/health", 200, RustFsResource.PrimaryEndpointName)
+            // /health answers 200 before IAM is ready; /health/ready waits for storage, IAM and locks.
+            .WithHttpHealthCheck(ReadyHealthCheckPath, 200, RustFsResource.PrimaryEndpointName)
             .WithIconName("HardDrive");
 
         var primaryEndpoint = resourceBuilder.GetEndpoint(RustFsResource.PrimaryEndpointName);
@@ -292,7 +293,7 @@ public static class RustFsBuilderExtensions
                 Timeout = TimeSpan.FromSeconds(30),
             };
 
-            await CreateBucketAsync(httpClient, endpointUri, bucketResource.BucketName, accessKey, secretKey, parent.SigningRegion, logger, cancellationToken).ConfigureAwait(false);
+            await RustFsBucketCreator.CreateBucketAsync(httpClient, endpointUri, bucketResource.BucketName, accessKey, secretKey, parent.SigningRegion, logger, cancellationToken).ConfigureAwait(false);
 
             await notificationService.PublishUpdateAsync(bucketResource, state => state with
             {
@@ -332,54 +333,7 @@ public static class RustFsBuilderExtensions
         return uri;
     }
 
-    private static async Task CreateBucketAsync(
-        HttpClient httpClient,
-        Uri endpointUri,
-        string bucketName,
-        string accessKey,
-        string secretKey,
-        string signingRegion,
-        ILogger logger,
-        CancellationToken cancellationToken)
-    {
-        var hostHeader = endpointUri.IsDefaultPort
-            ? endpointUri.Host
-            : $"{endpointUri.Host}:{endpointUri.Port}";
-
-        var headers = RustFsS3Signer.SignPutBucket(
-            hostHeader: hostHeader,
-            bucketName: bucketName,
-            accessKey: accessKey,
-            secretKey: secretKey,
-            region: signingRegion,
-            timestamp: DateTimeOffset.UtcNow);
-
-        using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(endpointUri, Uri.EscapeDataString(bucketName)));
-        foreach (var (key, value) in headers)
-        {
-            request.Headers.TryAddWithoutValidation(key, value);
-        }
-
-        using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-
-        if (response.IsSuccessStatusCode)
-        {
-            logger.LogInformation("Created RustFs bucket '{Bucket}'", bucketName);
-            return;
-        }
-
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == System.Net.HttpStatusCode.Conflict ||
-            body.Contains("BucketAlreadyOwnedByYou", StringComparison.Ordinal) ||
-            body.Contains("BucketAlreadyExists", StringComparison.Ordinal))
-        {
-            logger.LogInformation("RustFs bucket '{Bucket}' already exists", bucketName);
-            return;
-        }
-
-        throw new InvalidOperationException(
-            $"Failed to create RustFs bucket '{bucketName}': HTTP {(int)response.StatusCode} {response.ReasonPhrase} — {body}");
-    }
+    internal const string ReadyHealthCheckPath = "/health/ready";
 
     private static string SanitizeForResourceName(string name) =>
         new(name.Select(static c => char.IsLetterOrDigit(c) || c == '-' ? c : '-').ToArray());

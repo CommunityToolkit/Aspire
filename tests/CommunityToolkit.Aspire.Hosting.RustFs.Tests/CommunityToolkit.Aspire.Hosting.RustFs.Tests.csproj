@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.RustFs\RustFsContainerImageTags.cs" />
     <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.RustFs\RustFsS3Signer.cs" />
+    <Compile Include="$(RepoRoot)src\CommunityToolkit.Aspire.Hosting.RustFs\RustFsBucketCreator.cs" />
   </ItemGroup>
 
   <ItemGroup>
