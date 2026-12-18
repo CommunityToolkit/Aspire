@@ -1,3 +1,4 @@
+using Aspire.Hosting.Utils;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using CommunityToolkit.Aspire.Testing;
@@ -160,6 +161,21 @@ public class RoutingExtensionTests
         var environment = await testResource.Resource.GetEnvironmentVariablesAsync();
 
         Assert.Equal(expectedEndpoint, environment["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+    }
+
+    [Fact]
+    public async Task WithOpenTelemetryCollectorRoutingDoesNotNeedAllocatedEndpointInPublishMode()
+    {
+        // In publish mode no endpoint is allocated, so the callback must not read EndpointReference.Url.
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+
+        var collector = builder.AddOpenTelemetryCollector("collector");
+        var testResource = builder.AddResource(new TestResource("test-resource"))
+            .WithOpenTelemetryCollectorRouting(collector);
+
+        var environment = await testResource.Resource.GetEnvironmentVariablesAsync(applicationOperation: DistributedApplicationOperation.Publish);
+
+        Assert.Equal("{collector.bindings.grpc.url}", environment["OTEL_EXPORTER_OTLP_ENDPOINT"]);
     }
 
     [Fact]
