@@ -518,11 +518,14 @@ public class PublishDockerfileArtifactsTests
     }
 
     [Theory]
-    [InlineData(EntrypointType.Script)]
-    [InlineData(EntrypointType.API)]
-    [InlineData(EntrypointType.Executable)]
+    [InlineData(EntrypointType.Script, "app.pl", "./app.pl")]
+    [InlineData(EntrypointType.API, "app.pl", "./app.pl")]
+    [InlineData(EntrypointType.Executable, "bin/worker", "./bin/worker")]
+    [InlineData(EntrypointType.Executable, "./worker", "./sub/../worker")]
     public async Task Publish_WithEquivalentEntrypointPathAndAuthoredDockerfile_Succeeds(
-        EntrypointType entrypointType)
+        EntrypointType entrypointType,
+        string initialEntrypoint,
+        string updatedEntrypoint)
     {
         using var temp = new TempDirectory();
         var appDir = CreateAppDirectory(temp);
@@ -532,13 +535,43 @@ public class PublishDockerfileArtifactsTests
         var result = await PublishAsync(
             temp,
             appDir,
-            app => app.WithEntrypoint(entrypointType, "./app.pl"),
-            initialEntrypointType: entrypointType);
+            app => app.WithEntrypoint(entrypointType, updatedEntrypoint),
+            initialEntrypointType: entrypointType,
+            initialEntrypoint: initialEntrypoint);
 
         Assert.Equal(Path.Combine(appDir, "Dockerfile"), result.DockerfilePath, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(authored, await File.ReadAllTextAsync(
             result.DockerfilePath,
             TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("worker", "./worker")]
+    [InlineData("./worker", "worker")]
+    public async Task Publish_WithExecutablePathQualificationChangeAndAuthoredDockerfile_FailsWithActionableError(
+        string initialEntrypoint,
+        string updatedEntrypoint)
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), "FROM scratch\n");
+        var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
+        var builder = DistributedApplication.CreateBuilder(
+            ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
+        using var errorLogger = new PublishErrorLoggerProvider();
+        builder.Services.AddLogging(logging => logging.AddProvider(errorLogger));
+        builder.AddPerlExecutable(ResourceName, appDir, initialEntrypoint)
+            .WithEntrypoint(EntrypointType.Executable, updatedEntrypoint);
+
+        using var app = builder.Build();
+        await app.RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(errorLogger.Exceptions, exception =>
+            exception is DistributedApplicationException &&
+            exception.Message.Contains(ResourceName, StringComparison.Ordinal) &&
+            exception.Message.Contains(updatedEntrypoint, StringComparison.Ordinal) &&
+            exception.Message.Contains("Dockerfile", StringComparison.Ordinal) &&
+            exception.Message.Contains("WithEntrypoint", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -733,7 +766,8 @@ public class PublishDockerfileArtifactsTests
         string appDir,
         Action<IResourceBuilder<PerlAppResource>>? configure = null,
         bool mojolicious = false,
-        EntrypointType initialEntrypointType = EntrypointType.Script)
+        EntrypointType initialEntrypointType = EntrypointType.Script,
+        string initialEntrypoint = "app.pl")
     {
         var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
 
@@ -741,12 +775,12 @@ public class PublishDockerfileArtifactsTests
             ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
 
         var app = mojolicious
-            ? builder.AddMojoliciousApp(ResourceName, appDir, "app.pl")
+            ? builder.AddMojoliciousApp(ResourceName, appDir, initialEntrypoint)
             : initialEntrypointType switch
             {
-                EntrypointType.Script => builder.AddPerlScript(ResourceName, appDir, "app.pl"),
-                EntrypointType.API => builder.AddPerlApi(ResourceName, appDir, "app.pl"),
-                EntrypointType.Executable => builder.AddPerlExecutable(ResourceName, appDir, "app.pl"),
+                EntrypointType.Script => builder.AddPerlScript(ResourceName, appDir, initialEntrypoint),
+                EntrypointType.API => builder.AddPerlApi(ResourceName, appDir, initialEntrypoint),
+                EntrypointType.Executable => builder.AddPerlExecutable(ResourceName, appDir, initialEntrypoint),
                 _ => throw new ArgumentOutOfRangeException(nameof(initialEntrypointType), initialEntrypointType, null)
             };
         configure?.Invoke(app);

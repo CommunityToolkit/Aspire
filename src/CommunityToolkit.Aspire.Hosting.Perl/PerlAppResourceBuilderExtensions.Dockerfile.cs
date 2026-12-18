@@ -389,6 +389,24 @@ public static partial class PerlAppResourceBuilderExtensions
                 StringComparison.Ordinal);
         }
 
+        if (leftType == EntrypointType.Executable)
+        {
+            var leftIsExplicitPath = HasExplicitExecutablePath(leftEntrypoint);
+            var rightIsExplicitPath = HasExplicitExecutablePath(rightEntrypoint);
+            if (leftIsExplicitPath != rightIsExplicitPath)
+            {
+                return false;
+            }
+
+            if (!leftIsExplicitPath)
+            {
+                return string.Equals(
+                    leftEntrypoint,
+                    rightEntrypoint,
+                    StringComparison.Ordinal);
+            }
+        }
+
         var comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
@@ -398,6 +416,11 @@ public static partial class PerlAppResourceBuilderExtensions
             Path.GetFullPath(rightEntrypoint, workingDirectory),
             comparison);
     }
+
+    private static bool HasExplicitExecutablePath(string entrypoint) =>
+        Path.IsPathRooted(entrypoint) ||
+        entrypoint.Contains('/') ||
+        entrypoint.Contains('\\');
 
 #pragma warning disable ASPIREDOCKERFILEBUILDER001
     private static Task GeneratePerlDockerfile(
