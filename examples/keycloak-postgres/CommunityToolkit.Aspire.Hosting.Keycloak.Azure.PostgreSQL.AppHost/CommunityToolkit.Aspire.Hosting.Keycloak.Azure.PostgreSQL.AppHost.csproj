@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>c03d8dad-a9cc-41de-82fe-00af7a6e209f</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <ProjectReference Include="../../../src/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+</Project>
