@@ -52,7 +52,12 @@ public class SeaweedFSFunctionalTests(ITestOutputHelper testOutputHelper)
                 BucketName = bucketName
             });
             Assert.Equal(HttpStatusCode.OK, putBucketResponse.HttpStatusCode);
+        });
 
+        // The first object write waits for the filer lock ring, which SeaweedFS can form several seconds
+        // after the resource is healthy. Retrying it alone keeps a timeout from re-creating the bucket.
+        await ExecuteWithRetryAsync(async () =>
+        {
             PutObjectResponse putObjectResponse = await s3Client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = bucketName,

@@ -89,6 +89,9 @@ public static class TypeScriptAppHostTest
             arguments.Add(string.Join(',', secrets.Select(kvp => $"{kvp.Key}={kvp.Value}")));
         }
 
+        // The Go AppHost test of the same project builds the same integration (see PolyglotAppHostLock).
+        using var appHostLock = await PolyglotAppHostLock.AcquireAsync(cancellationToken);
+
         await ProcessTestUtilities.RunProcessAsync(shell, arguments, repoRoot, cancellationToken);
     }
 }
