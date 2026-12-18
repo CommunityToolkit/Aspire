@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Eventing;
+using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.Utils;
 using CommunityToolkit.Aspire.Testing;
 
@@ -9,6 +12,60 @@ namespace CommunityToolkit.Aspire.Hosting.Dapr.Tests;
 
 public class DaprTests
 {
+    [Fact]
+    public async Task DaprPortEnvironmentVariablesAreDeferredUntilEndpointsAreAllocated()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        builder.AddDapr(options => options.DaprPath = "dapr");
+        builder.AddContainer("name", "image").WithDaprSidecar();
+
+        await using var app = await builder.BuildAsync(TestContext.Current.CancellationToken);
+
+        var lifecycleHook = Assert.Single(app.Services.GetServices<IDistributedApplicationEventingSubscriber>()
+            .OfType<DaprDistributedApplicationLifecycleHook>());
+        await lifecycleHook.SubscribeAsync(builder.Eventing, builder.ExecutionContext, TestContext.Current.CancellationToken);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        await builder.Eventing.PublishAsync(
+            new BeforeStartEvent(app.Services, model),
+            TestContext.Current.CancellationToken);
+
+        var resource = Assert.Single(model.Resources.OfType<ContainerResource>());
+        var daprCli = Assert.Single(model.Resources.OfType<ExecutableResource>());
+        Assert.True(daprCli.TryGetEndpoints(out var endpoints));
+
+        var http = daprCli.GetEndpoint("http");
+        var grpc = daprCli.GetEndpoint("grpc");
+        Assert.False(http.IsAllocated);
+        Assert.False(grpc.IsAllocated);
+
+        var environment = new Dictionary<string, object>();
+        var callback = Assert.Single(resource.Annotations.OfType<EnvironmentCallbackAnnotation>());
+        await callback.Callback(new EnvironmentCallbackContext(builder.ExecutionContext, environment));
+
+        var httpPort = Assert.IsAssignableFrom<IValueProvider>(environment["DAPR_HTTP_PORT"]);
+        var grpcPort = Assert.IsAssignableFrom<IValueProvider>(environment["DAPR_GRPC_PORT"]);
+
+        var ports = new Dictionary<string, (int HostPort, string TargetPort)>
+        {
+            ["http"] = (3500, "35000"),
+            ["grpc"] = (50001, "50002"),
+            ["metrics"] = (9090, "9091")
+        };
+
+        foreach (var endpoint in endpoints)
+        {
+            var (hostPort, targetPort) = ports[endpoint.Name];
+            endpoint.AllocatedEndpoint = new(endpoint, "localhost", hostPort, targetPortExpression: targetPort);
+        }
+
+        Assert.Equal("3500", await httpPort.GetValueAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("50001", await grpcPort.GetValueAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("35000", await http.Property(EndpointProperty.TargetPort).GetValueAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("50002", await grpc.Property(EndpointProperty.TargetPort).GetValueAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact(Skip = "Unblocking first round of work on Aspire 13")]
     public async Task WithDaprSideCarAddsAnnotationAndSidecarResource()
     {
