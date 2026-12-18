@@ -11,6 +11,9 @@ namespace Aspire.Hosting
     public static partial class PerlAppResourceBuilderExtensions
     {
         [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.PerlAppResource> AddMojoliciousApp(this IDistributedApplicationBuilder builder, string resourceName, string appDirectory, string scriptName) { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.PerlAppResource> AddPerlApi(this IDistributedApplicationBuilder builder, string resourceName, string appDirectory, string scriptName) { throw null; }
 
         [AspireExport]
