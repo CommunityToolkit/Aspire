@@ -253,6 +253,11 @@
     <Project Path="examples/tempo/CommunityToolkit.Aspire.Hosting.Tempo.AppHost/CommunityToolkit.Aspire.Hosting.Tempo.AppHost.csproj" />
     <Project Path="examples/tempo/CommunityToolkit.Aspire.Hosting.Tempo.ServiceDefaults/CommunityToolkit.Aspire.Hosting.Tempo.ServiceDefaults.csproj" />
   </Folder>
+  <Folder Name="/examples/traefik/">
+    <Project Path="examples\traefik\CommunityToolkit.Aspire.Hosting.Traefik.ApiService\CommunityToolkit.Aspire.Hosting.Traefik.ApiService.csproj" />
+    <Project Path="examples\traefik\CommunityToolkit.Aspire.Hosting.Traefik.AppHost\CommunityToolkit.Aspire.Hosting.Traefik.AppHost.csproj" />
+    <Project Path="examples\traefik\CommunityToolkit.Aspire.Hosting.Traefik.ServiceDefaults\CommunityToolkit.Aspire.Hosting.Traefik.ServiceDefaults.csproj" />
+  </Folder>
   <Folder Name="/examples/umami/">
     <Project Path="examples\umami\CommunityToolkit.Aspire.Hosting.Umami.AppHost\CommunityToolkit.Aspire.Hosting.Umami.AppHost.csproj" />
   </Folder>
@@ -329,6 +334,7 @@
     <Project Path="src/CommunityToolkit.Aspire.Hosting.SurrealDb/CommunityToolkit.Aspire.Hosting.SurrealDb.csproj" />
     <Project Path="src/CommunityToolkit.Aspire.Hosting.Tempo/CommunityToolkit.Aspire.Hosting.Tempo.csproj" />
     <Project Path="src/CommunityToolkit.Aspire.Hosting.VLLM/CommunityToolkit.Aspire.Hosting.VLLM.csproj" />
+    <Project Path="src/CommunityToolkit.Aspire.Hosting.Traefik/CommunityToolkit.Aspire.Hosting.Traefik.csproj" />
     <Project Path="src/CommunityToolkit.Aspire.Hosting.Zitadel/CommunityToolkit.Aspire.Hosting.Zitadel.csproj" />
     <Project Path="src/CommunityToolkit.Aspire.DuckDB.NET.Data/CommunityToolkit.Aspire.DuckDB.NET.Data.csproj" />
     <Project Path="src/CommunityToolkit.Aspire.KurrentDB/CommunityToolkit.Aspire.KurrentDB.csproj" />
@@ -415,6 +421,7 @@
     <Project Path="tests/CommunityToolkit.Aspire.Hosting.SurrealDb.Tests/CommunityToolkit.Aspire.Hosting.SurrealDb.Tests.csproj" />
     <Project Path="tests/CommunityToolkit.Aspire.Hosting.Tempo.Tests/CommunityToolkit.Aspire.Hosting.Tempo.Tests.csproj" />
     <Project Path="tests/CommunityToolkit.Aspire.Hosting.VLLM.Tests/CommunityToolkit.Aspire.Hosting.VLLM.Tests.csproj" />
+    <Project Path="tests/CommunityToolkit.Aspire.Hosting.Traefik.Tests/CommunityToolkit.Aspire.Hosting.Traefik.Tests.csproj" />
     <Project Path="tests/CommunityToolkit.Aspire.Hosting.Zitadel.Tests/CommunityToolkit.Aspire.Hosting.Zitadel.Tests.csproj" />
     <Project Path="tests/CommunityToolkit.Aspire.DuckDB.NET.Data.Tests/CommunityToolkit.Aspire.DuckDB.NET.Data.Tests.csproj" />
     <Project Path="tests/CommunityToolkit.Aspire.KurrentDB.Tests/CommunityToolkit.Aspire.KurrentDB.Tests.csproj" />
