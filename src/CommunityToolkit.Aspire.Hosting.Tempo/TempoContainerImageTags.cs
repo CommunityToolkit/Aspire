@@ -18,5 +18,5 @@ internal static class TempoContainerImageTags
     /// <summary>
     /// The default image version.
     /// </summary>
-    public const string Tag = "3.1.1";
+    public const string Tag = "3.1.2";
 }
