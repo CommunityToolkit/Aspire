@@ -6,9 +6,5 @@ internal static class SeaweedFSContainerImageTags
 
     public const string Image = "chrislusf/seaweedfs";
 
-<<<<<<< HEAD
     public const string Tag = "4.57";
-=======
-    public const string Tag = "4.56";
->>>>>>> origin/main
 }
