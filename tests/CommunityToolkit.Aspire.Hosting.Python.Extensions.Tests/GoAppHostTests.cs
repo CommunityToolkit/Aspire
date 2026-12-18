@@ -10,7 +10,7 @@ public class GoAppHostTests
         await GoAppHostTest.Run(
             appHostProject: "CommunityToolkit.Aspire.Hosting.Python.Extensions.AppHost.Go",
             exampleName: "python",
-            validatePublish: false,
+            validatePublish: true,
             cancellationToken: TestContext.Current.CancellationToken);
     }
 }

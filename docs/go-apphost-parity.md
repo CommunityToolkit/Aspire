@@ -50,13 +50,6 @@ with stable `17.0.0`.
   with `INVALID_ARGUMENT` for `userName`. Replacing the explicit credentials
   changes the example.
 
-The Python extensions Go example runs, but its publish-mode model fails:
-`AddStreamlitApp` removes the Python resource before adding its Streamlit
-replacement, while the publish-mode executable container with the same name
-remains in the model. The resulting duplicate `dashboard` resource causes
-`AddStreamlitApp` to fail. Its Go compilation test therefore does not run the
-publish-model check; fixing the integration is outside this example-only work.
-
 Floci's `WithServiceBus` is run-only by design and throws in publish mode, as
 documented in the Floci README. Validate the example's Service Bus graph in run
 mode rather than treating its publish-mode rejection as a Go SDK parity gap.

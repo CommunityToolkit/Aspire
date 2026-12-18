@@ -65,6 +65,23 @@ public class ResourceCreationTests
         Assert.Equal(NormalizePathForCurrentPlatform("../../examples/python/streamlit-api"), resource.WorkingDirectory);
     }
 
+    [Fact]
+    public void DefaultStreamlitAppInPublishMode()
+    {
+        var builder = DistributedApplication.CreateBuilder(["--publisher", "manifest"]);
+
+        var streamlitBuilder = builder.AddStreamlitApp("dashboard", "../../examples/python/streamlit-api", "app.py");
+
+        using var app = builder.Build();
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+
+        var resource = Assert.Single(appModel.Resources, r => r.Name == "dashboard");
+        Assert.IsType<StreamlitAppResource>(resource);
+        Assert.Single(resource.Annotations.OfType<DockerfileBuildAnnotation>());
+        Assert.Single(resource.Annotations.OfType<ManifestPublishingCallbackAnnotation>());
+    }
+
     static string NormalizePathForCurrentPlatform(string path)
     {
         if (string.IsNullOrWhiteSpace(path) == true)
