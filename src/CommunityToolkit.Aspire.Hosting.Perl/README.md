@@ -66,6 +66,23 @@ All five create a `PerlAppResource` that appears in the Aspire dashboard and run
 as its working directory. All subsequent configuration methods (`.WithCpanMinus()`, `.WithLocalLib()`,
 etc.) chain off the resource builder.
 
+Use `WithEntrypoint` when shared configuration or resource creation logic chooses a default that a
+particular consumer needs to replace:
+
+```csharp
+var worker = builder.AddPerlScript("perl-worker", "../worker", "bootstrap.pl")
+    .WithCpanMinus()
+    .WithLocalLib("local")
+    .WithEntrypoint(EntrypointType.Module, "MyApp::Worker")
+    .WithArgs("--verbose");
+```
+
+`WithEntrypoint` replaces the command, clears arguments registered for the previous entrypoint, and
+preserves arguments registered later in the chain. Interpreter-backed entrypoints continue to use
+the Perl version selected by `WithPerlbrew`. Generated publish Dockerfiles use the latest
+entrypoint. When an application already contains an authored `Dockerfile`, changing the entrypoint
+requires replacing or removing that Dockerfile, or setting the container entrypoint explicitly.
+
 `AddPerlModule` doesn't add `appDirectory` to `@INC`. The module must provide a `run` method and be
 installed, under a `WithLocalLib` path, or in a directory you add to `PERL5LIB`.
 

@@ -174,7 +174,13 @@ public static partial class PerlAppResourceBuilderExtensions
         {
             resourceBuilder.WithEnvironment(_ =>
             {
-                if (string.Equals(resourceBuilder.Resource.Command, "morbo", StringComparison.Ordinal) &&
+                if (string.Equals(
+                        resourceBuilder.Resource.Command,
+                        "morbo",
+                        StringComparison.Ordinal) &&
+                    resourceBuilder.Resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(
+                        out var entrypointAnnotation) &&
+                    entrypointAnnotation.Type == EntrypointType.API &&
                     ResolveMojoliciousExecutable(resourceBuilder.Resource) is { } executable)
                 {
                     resourceBuilder.WithCommand(executable);
@@ -243,6 +249,133 @@ public static partial class PerlAppResourceBuilderExtensions
         this IDistributedApplicationBuilder builder, [ResourceName] string resourceName, string appDirectory, string executablePath)
         => AddPerlAppCore(builder, resourceName, appDirectory, EntrypointType.Executable, executablePath);
 
+    /// <summary>
+    /// Replaces the entrypoint used to start an existing Perl application resource.
+    /// </summary>
+    /// <typeparam name="T">The Perl application resource type.</typeparam>
+    /// <param name="builder">The resource builder whose entrypoint should be changed.</param>
+    /// <param name="entrypointType">The type of entrypoint to invoke.</param>
+    /// <param name="entrypoint">The script, module, API, or executable entrypoint.</param>
+    /// <returns>The resource builder.</returns>
+    /// <remarks>
+    /// Previously configured command-line arguments are cleared. Arguments registered after this
+    /// method are preserved. A configured perlbrew interpreter is retained for script, module, and
+    /// API entrypoints.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<T> WithEntrypoint<T>(
+        this IResourceBuilder<T> builder,
+        EntrypointType entrypointType,
+        string entrypoint) where T : PerlAppResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(entrypoint);
+
+        if (!Enum.IsDefined(entrypointType))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(entrypointType),
+                entrypointType,
+                "Invalid entrypoint type.");
+        }
+
+        var useMojoliciousRunCommand =
+            builder.ApplicationBuilder.ExecutionContext.IsRunMode &&
+            !OperatingSystem.IsWindows() &&
+            builder.Resource.Annotations.OfType<PerlMojoliciousAppAnnotation>().Any() &&
+            entrypointType == EntrypointType.API;
+        var command = ResolveEntrypointCommand(
+            builder.Resource,
+            entrypointType,
+            entrypoint,
+            useMojoliciousRunCommand);
+
+        builder.WithCommand(command);
+        builder.WithAnnotation(new PerlEntrypointAnnotation
+        {
+            Type = entrypointType,
+            Entrypoint = entrypoint
+        }, ResourceAnnotationMutationBehavior.Replace);
+
+        builder.WithArgs(static context => context.Args.Clear());
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            builder.WithArgs(context =>
+                AddEntrypointArguments(context, builder.Resource, useMojoliciousRunCommand));
+        }
+
+        return builder;
+    }
+
+    private static string ResolveEntrypointCommand(
+        PerlAppResource resource,
+        EntrypointType entrypointType,
+        string entrypoint,
+        bool useMojoliciousRunCommand)
+    {
+        if (entrypointType == EntrypointType.Executable)
+        {
+            return entrypoint;
+        }
+
+        if (TryGetPerlbrewExecutable(resource, out var perlExecutable))
+        {
+            return perlExecutable;
+        }
+
+        return useMojoliciousRunCommand ? "morbo" : "perl";
+    }
+
+    private static void AddEntrypointArguments(
+        CommandLineArgsCallbackContext context,
+        PerlAppResource resource,
+        bool useMojoliciousRunCommand)
+    {
+        if (!resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(out var annotation))
+        {
+            return;
+        }
+
+        switch (annotation.Type)
+        {
+            case EntrypointType.Module:
+                context.Args.Add($"-M{annotation.Entrypoint}");
+                context.Args.Add("-e");
+                context.Args.Add($"{annotation.Entrypoint}->run()");
+                break;
+
+            case EntrypointType.API:
+                if (useMojoliciousRunCommand &&
+                    TryGetPerlbrewExecutable(resource, out var perlExecutable) &&
+                    string.Equals(resource.Command, perlExecutable, StringComparison.Ordinal))
+                {
+                    if (ResolveMojoliciousExecutable(resource) is { } morboPath)
+                    {
+                        context.Args.Add(morboPath);
+                    }
+                    else
+                    {
+                        context.Args.Add("-S");
+                        context.Args.Add("morbo");
+                    }
+                }
+
+                context.Args.Add(annotation.Entrypoint);
+                if (!useMojoliciousRunCommand)
+                {
+                    context.Args.Add("daemon");
+                }
+                break;
+
+            case EntrypointType.Executable:
+                break;
+
+            case EntrypointType.Script:
+                context.Args.Add("-s");
+                context.Args.Add(annotation.Entrypoint);
+                break;
+        }
+    }
 
     /// <summary>
     /// Core implementation used by all Perl application entrypoint helpers.
@@ -407,7 +540,7 @@ public static partial class PerlAppResourceBuilderExtensions
 
         if (builder.ExecutionContext.IsPublishMode)
         {
-            ConfigurePublishMode(resourceBuilder, entrypointType, entrypoint, typeOfApi);
+            ConfigurePublishMode(builder, resourceBuilder, entrypointType, entrypoint, typeOfApi);
         }
 
         return resourceBuilder;
@@ -554,8 +687,11 @@ public static partial class PerlAppResourceBuilderExtensions
         // Resolve the perl executable from the perlbrew environment
         var perlExecutable = environment.GetExecutable("perl");
 
-        // Switch the resource's command to use the perlbrew perl
-        builder.WithCommand(perlExecutable);
+        if (!builder.Resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(out var entrypointAnnotation) ||
+            entrypointAnnotation.Type != EntrypointType.Executable)
+        {
+            builder.WithCommand(perlExecutable);
+        }
 
         // Attach the annotation with the resolved environment
         builder.WithAnnotation(new PerlbrewEnvironmentAnnotation(normalizedVersion, "perlbrew")
@@ -817,9 +953,13 @@ public static partial class PerlAppResourceBuilderExtensions
     }
 
     private static bool UsesMojoliciousDefaultCommand(PerlAppResource resource) =>
-        string.Equals(resource.Command, "morbo", StringComparison.Ordinal) ||
-        (TryGetPerlbrewExecutable(resource, out var perlExecutable) &&
-            string.Equals(resource.Command, perlExecutable, StringComparison.Ordinal));
+        resource.Annotations.OfType<PerlMojoliciousAppAnnotation>().Any() &&
+        resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(
+            out var entrypointAnnotation) &&
+        entrypointAnnotation.Type == EntrypointType.API &&
+        (string.Equals(resource.Command, "morbo", StringComparison.Ordinal) ||
+         (TryGetPerlbrewExecutable(resource, out var perlExecutable) &&
+          string.Equals(resource.Command, perlExecutable, StringComparison.Ordinal)));
 
     private static bool TryGetPerlbrewExecutable(PerlAppResource resource, [NotNullWhen(true)] out string? perlExecutable)
     {

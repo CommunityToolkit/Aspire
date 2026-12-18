@@ -1,5 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.ApplicationModel.Docker;
+using Aspire.Hosting.Pipelines;
+using Aspire.Hosting.Publishing;
 using CommunityToolkit.Aspire.Hosting.Perl;
 using CommunityToolkit.Aspire.Hosting.Perl.Annotations;
 using System.Text;
@@ -230,14 +232,16 @@ public static partial class PerlAppResourceBuilderExtensions
     /// a Dockerfile tailored to the active package manager is generated along with a
     /// per-Dockerfile <c>.dockerignore</c> (unless an authored <c>.dockerignore</c> exists).
     /// </summary>
+    /// <param name="builder">The distributed application builder.</param>
     /// <param name="resourceBuilder">The Perl resource builder being configured for publish mode.</param>
-    /// <param name="entrypointType">The application entrypoint type.</param>
-    /// <param name="entrypoint">The script/module/executable entrypoint value.</param>
+    /// <param name="declaredEntrypointType">The original application entrypoint type.</param>
+    /// <param name="declaredEntrypoint">The original script/module/executable entrypoint value.</param>
     /// <param name="apiSubcommand">Optional API subcommand used for API entrypoints.</param>
     private static void ConfigurePublishMode(
+        IDistributedApplicationBuilder builder,
         IResourceBuilder<PerlAppResource> resourceBuilder,
-        EntrypointType entrypointType,
-        string entrypoint,
+        EntrypointType declaredEntrypointType,
+        string declaredEntrypoint,
         string? apiSubcommand)
     {
         var appDirectory = resourceBuilder.Resource.WorkingDirectory;
@@ -250,10 +254,173 @@ public static partial class PerlAppResourceBuilderExtensions
             }
 
 #pragma warning disable ASPIREDOCKERFILEBUILDER001
-            container.WithDockerfileBuilder(appDirectory, context => GeneratePerlDockerfile(context, appDirectory, entrypointType, entrypoint, apiSubcommand));
+            container.WithDockerfileBuilder(appDirectory, context =>
+            {
+                if (!context.Resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(out var entrypointAnnotation))
+                {
+                    return Task.CompletedTask;
+                }
+
+                return GeneratePerlDockerfile(
+                    context,
+                    appDirectory,
+                    entrypointAnnotation.Type,
+                    entrypointAnnotation.Entrypoint,
+                    entrypointAnnotation.Type == EntrypointType.API ? apiSubcommand : null);
+            });
 #pragma warning restore ASPIREDOCKERFILEBUILDER001
         });
+
+#pragma warning disable ASPIREPIPELINES001
+        if (builder.TryCreateResourceBuilder<ContainerResource>(
+                resourceBuilder.Resource.Name,
+                out var containerBuilder))
+        {
+            Task WriteValidatedContainerAsync(ManifestPublishingContext context)
+            {
+                ValidateExistingDockerfileEntrypoint(
+                    resourceBuilder.Resource,
+                    containerBuilder.Resource,
+                    declaredEntrypointType,
+                    declaredEntrypoint);
+                return context.WriteContainerAsync(containerBuilder.Resource);
+            }
+
+            var validationStepName =
+                $"validate-perl-dockerfile-entrypoint-{resourceBuilder.Resource.Name}";
+
+            resourceBuilder.WithManifestPublishingCallback(WriteValidatedContainerAsync);
+            containerBuilder.WithManifestPublishingCallback(WriteValidatedContainerAsync);
+            builder.Pipeline.AddStep(new PipelineStep
+            {
+                Name = validationStepName,
+                Description =
+                    $"Validates that Perl app '{resourceBuilder.Resource.Name}' does not publish an ignored entrypoint with an existing Dockerfile.",
+                RequiredBySteps =
+                [
+                    WellKnownPipelineSteps.Build,
+                    WellKnownPipelineSteps.Publish
+                ],
+                Resource = containerBuilder.Resource,
+                Action = _ =>
+                {
+                    if (!containerBuilder.Resource.IsExcludedFromPublish())
+                    {
+                        ValidateExistingDockerfileEntrypoint(
+                            resourceBuilder.Resource,
+                            containerBuilder.Resource,
+                            declaredEntrypointType,
+                            declaredEntrypoint);
+                    }
+
+                    return Task.CompletedTask;
+                }
+            });
+
+            containerBuilder.WithPipelineConfiguration(context =>
+            {
+                var validationStep = context
+                    .GetSteps(containerBuilder.Resource)
+                    .FirstOrDefault(step => step.Name == validationStepName);
+
+                context
+                    .GetSteps(
+                        containerBuilder.Resource,
+                        WellKnownPipelineTags.BuildCompute)
+                    .DependsOn(validationStep);
+            });
+        }
+#pragma warning restore ASPIREPIPELINES001
     }
+
+    private static void ValidateExistingDockerfileEntrypoint(
+        PerlAppResource resource,
+        ContainerResource containerResource,
+        EntrypointType declaredType,
+        string declaredEntrypoint)
+    {
+        if (containerResource.Entrypoint is not null ||
+            !containerResource.TryGetLastAnnotation<DockerfileBuildAnnotation>(
+                out var dockerfileBuildAnnotation) ||
+            dockerfileBuildAnnotation.DockerfileFactory is not null ||
+            !resource.TryGetLastAnnotation<PerlEntrypointAnnotation>(
+                out var entrypointAnnotation))
+        {
+            return;
+        }
+
+        if (IsSameEntrypoint(
+                resource.WorkingDirectory,
+                entrypointAnnotation.Type,
+                entrypointAnnotation.Entrypoint,
+                declaredType,
+                declaredEntrypoint))
+        {
+            return;
+        }
+
+        throw new DistributedApplicationException(
+            $"Perl app resource '{resource.Name}' is configured to run " +
+            $"{entrypointAnnotation.Type.ToString().ToLowerInvariant()} " +
+            $"'{entrypointAnnotation.Entrypoint}', but publish is using the existing " +
+            $"Dockerfile '{dockerfileBuildAnnotation.DockerfilePath}'. " +
+            "An existing Dockerfile entrypoint cannot be changed automatically from " +
+            "WithEntrypoint. Remove or rename the Dockerfile so Aspire can generate one, " +
+            "or call PublishAsDockerFile(...) and set the container entrypoint explicitly.");
+    }
+
+    private static bool IsSameEntrypoint(
+        string workingDirectory,
+        EntrypointType leftType,
+        string leftEntrypoint,
+        EntrypointType rightType,
+        string rightEntrypoint)
+    {
+        if (leftType != rightType)
+        {
+            return false;
+        }
+
+        if (leftType == EntrypointType.Module)
+        {
+            return string.Equals(
+                leftEntrypoint,
+                rightEntrypoint,
+                StringComparison.Ordinal);
+        }
+
+        if (leftType == EntrypointType.Executable)
+        {
+            var leftIsExplicitPath = HasExplicitExecutablePath(leftEntrypoint);
+            var rightIsExplicitPath = HasExplicitExecutablePath(rightEntrypoint);
+            if (leftIsExplicitPath != rightIsExplicitPath)
+            {
+                return false;
+            }
+
+            if (!leftIsExplicitPath)
+            {
+                return string.Equals(
+                    leftEntrypoint,
+                    rightEntrypoint,
+                    StringComparison.Ordinal);
+            }
+        }
+
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+
+        return string.Equals(
+            Path.GetFullPath(leftEntrypoint, workingDirectory),
+            Path.GetFullPath(rightEntrypoint, workingDirectory),
+            comparison);
+    }
+
+    private static bool HasExplicitExecutablePath(string entrypoint) =>
+        Path.IsPathRooted(entrypoint) ||
+        entrypoint.Contains('/') ||
+        entrypoint.Contains('\\');
 
 #pragma warning disable ASPIREDOCKERFILEBUILDER001
     private static Task GeneratePerlDockerfile(
