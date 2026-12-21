@@ -4,5 +4,5 @@ internal static class RustFsContainerImageTags
 {
     public const string Registry = "docker.io";
     public const string Image = "rustfs/rustfs";
-    public const string Tag = "1.0.7";
+    public const string Tag = "1.1.0";
 }

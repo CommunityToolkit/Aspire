@@ -15,5 +15,5 @@ internal static class TraefikContainerImageTags
     public const string Image = "library/traefik";
 
     /// <remarks>v3.7</remarks>
-    public const string Tag = "v3.7";
+    public const string Tag = "v3.8";
 }
