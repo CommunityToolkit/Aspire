@@ -43,10 +43,7 @@ public static partial class FlociHostingExtension
             .WithEnvironment(FlociAwsContainerResource.DefaultRegionEnvVar, defaultRegion)
             .WithEnvironment(FlociAwsContainerResource.DefaultAccountIdEnvVar, defaultAccountId)
             .WithEnvironment(resource.StorageModeEnvVar, "memory")
-            .WithHttpHealthCheck(
-                path: "/_floci/info",
-                statusCode: 200,
-                endpointName: FlociAwsContainerResource.AwsEndpointName);
+            .WithInitReadinessCheck();
 
         ConfigureTlsCore(builder, flociBuilder);
 

@@ -37,10 +37,7 @@ public static partial class FlociHostingExtension
             .WithEnvironment(FlociGcpContainerResource.HostnameEnvVar, name)
             .WithEnvironment(FlociGcpContainerResource.DefaultProjectIdEnvVar, defaultProjectId)
             .WithEnvironment(resource.StorageModeEnvVar, "memory")
-            .WithHttpHealthCheck(
-                path: "/_floci-gcp/health",
-                statusCode: 200,
-                endpointName: resource.EndpointName);
+            .WithInitReadinessCheck();
 
         return flociBuilder;
     }
