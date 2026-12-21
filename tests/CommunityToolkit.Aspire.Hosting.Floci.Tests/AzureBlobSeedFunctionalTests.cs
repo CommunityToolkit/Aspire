@@ -306,14 +306,16 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
         string seedName,
         CancellationToken cancellationToken)
     {
-        int previousCycle = GetCycle(app, seedName);
+        DateTime? previousStart = GetStartTimeStamp(app, seedName);
+        Assert.NotNull(previousStart);
 
         ExecuteCommandResult restart = await app.ResourceCommands.ExecuteCommandAsync(emulatorName, "restart", cancellationToken);
         Assert.True(restart.Success, restart.Message);
         await app.ResourceNotifications.WaitForResourceAsync(
             seedName,
             resourceEvent => resourceEvent.Snapshot.State?.Text == KnownResourceStates.Finished &&
-                GetCycle(resourceEvent) > previousCycle,
+                resourceEvent.Snapshot.StartTimeStamp is DateTime start &&
+                start > previousStart,
             cancellationToken);
     }
 
@@ -357,17 +359,10 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
         return resourceEvent.Snapshot.ExitCode;
     }
 
-    private static int GetCycle(DistributedApplication app, string resourceName)
+    private static DateTime? GetStartTimeStamp(DistributedApplication app, string resourceName)
     {
         Assert.True(app.ResourceNotifications.TryGetCurrentState(resourceName, out ResourceEvent? resourceEvent));
-        return GetCycle(resourceEvent);
-    }
-
-    private static int GetCycle(ResourceEvent resourceEvent)
-    {
-        ResourcePropertySnapshot? property = resourceEvent.Snapshot.Properties
-            .FirstOrDefault(item => item.Name == FlociBlobSeedRunner.CyclePropertyName);
-        return property?.Value is int cycle ? cycle : 0;
+        return resourceEvent.Snapshot.StartTimeStamp;
     }
 
     private sealed class TemporaryDirectory : IDisposable

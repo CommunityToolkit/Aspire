@@ -70,12 +70,6 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
         {
             await foreach (ResourceEvent resourceEvent in notifications.WatchAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (resourceEvent.Resource is FlociAzureBlobSeedResource seed)
-                {
-                    await runner.RestoreStateAsync(seed).ConfigureAwait(false);
-                    continue;
-                }
-
                 if (resourceEvent.Resource is not FlociAzureContainerResource container)
                 {
                     continue;

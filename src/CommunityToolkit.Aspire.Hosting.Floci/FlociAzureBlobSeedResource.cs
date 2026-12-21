@@ -6,6 +6,8 @@ namespace Aspire.Hosting.ApplicationModel;
 /// <remarks>
 /// The resource has no connection string. Consumers reference the parent
 /// <see cref="FlociAzureStorageResource"/> and wait for this resource to finish.
+/// The parent is linked with a parent relationship annotation so the seed keeps its
+/// own lifecycle state while remaining nested under storage in the dashboard.
 /// </remarks>
 /// <param name="name">The Aspire resource name.</param>
 /// <param name="containerName">The physical blob container name.</param>
@@ -16,8 +18,7 @@ public class FlociAzureBlobSeedResource(
     string name,
     string containerName,
     string source,
-    FlociAzureStorageResource parent) : Resource(name),
-    IResourceWithParent<FlociAzureStorageResource>
+    FlociAzureStorageResource parent) : Resource(name)
 {
     /// <summary>
     /// Gets the parent Floci Azure Storage resource.

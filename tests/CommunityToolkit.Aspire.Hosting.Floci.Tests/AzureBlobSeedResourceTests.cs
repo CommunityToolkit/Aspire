@@ -225,6 +225,7 @@ public class AzureBlobSeedResourceTests
         IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
 
         Assert.Same(storage.Resource, seed.Resource.Parent);
+        Assert.False(seed.Resource is IResourceWithParent);
         Assert.Contains(
             seed.Resource.Annotations.OfType<ResourceRelationshipAnnotation>(),
             annotation => annotation.Type == "Parent" && ReferenceEquals(annotation.Resource, storage.Resource));

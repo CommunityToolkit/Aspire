@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.Immutable;
 using System.Data.Common;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -11,15 +10,13 @@ internal sealed class FlociBlobSeedRunner(
     ResourceNotificationService notifications,
     ResourceLoggerService loggers)
 {
-    internal const string CyclePropertyName = "blob-seed.cycle";
-
     private readonly ConcurrentDictionary<FlociAzureBlobSeedResource, SeedSlot> _slots = new();
 
     internal async Task StartAutomaticAsync(FlociAzureBlobSeedResource seed)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
         CancellationTokenSource attempt = slot.BeginAttempt(CancellationToken.None);
-        await PublishStartingAsync(seed, slot).ConfigureAwait(false);
+        await PublishStartingAsync(seed).ConfigureAwait(false);
         Task task = RunTrackedAsync(seed, overwrite: false, attempt);
         slot.Track(task);
     }
@@ -52,7 +49,7 @@ internal sealed class FlociBlobSeedRunner(
 
         if (attempt is not null && slot.IsCurrent(attempt))
         {
-            await PublishStartingAsync(seed, slot).ConfigureAwait(false);
+            await PublishStartingAsync(seed).ConfigureAwait(false);
         }
     }
 
@@ -60,36 +57,10 @@ internal sealed class FlociBlobSeedRunner(
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
         CancellationTokenSource attempt = slot.BeginAttempt(cancellationToken);
-        await PublishStartingAsync(seed, slot).ConfigureAwait(false);
+        await PublishStartingAsync(seed).ConfigureAwait(false);
         Task<ExecuteCommandResult> task = ReseedTrackedAsync(seed, attempt);
         slot.Track(task);
         return await task.ConfigureAwait(false);
-    }
-
-    internal async Task RestoreStateAsync(FlociAzureBlobSeedResource seed)
-    {
-        if (!_slots.TryGetValue(seed, out SeedSlot? slot) || !slot.TryGetDesired(out SeedDesiredState desired))
-        {
-            return;
-        }
-
-        if (!notifications.TryGetCurrentState(seed.Name, out ResourceEvent? current) ||
-            (current.Snapshot.State?.Text == desired.State &&
-             current.Snapshot.ExitCode == desired.ExitCode &&
-             current.Snapshot.StartTimeStamp == desired.StartTimeStamp &&
-             current.Snapshot.StopTimeStamp == desired.StopTimeStamp))
-        {
-            return;
-        }
-
-        await notifications.PublishUpdateAsync(seed, state => state with
-        {
-            State = desired.State,
-            ExitCode = desired.ExitCode,
-            StartTimeStamp = desired.StartTimeStamp,
-            StopTimeStamp = desired.StopTimeStamp,
-            Properties = WithCycle(state.Properties, desired.Cycle)
-        }).ConfigureAwait(false);
     }
 
     private async Task RunTrackedAsync(FlociAzureBlobSeedResource seed, bool overwrite, CancellationTokenSource attempt)
@@ -122,12 +93,11 @@ internal sealed class FlociBlobSeedRunner(
 
         try
         {
-            int cycle = slot.NextCycle();
-            await PublishStartingAsync(seed, slot, cycle).ConfigureAwait(false);
+            await PublishStartingAsync(seed).ConfigureAwait(false);
             EnsureEmulatorRunning(seed);
             string connectionString = await ResolveConnectionStringAsync(seed, cancellationToken).ConfigureAwait(false);
             await FlociBlobSeedUploader.SeedAsync(seed, connectionString, overwrite, logger, cancellationToken).ConfigureAwait(false);
-            await PublishTerminalAsync(seed, slot, KnownResourceStates.Finished, 0, cycle).ConfigureAwait(false);
+            await PublishTerminalAsync(seed, KnownResourceStates.Finished, 0).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -141,7 +111,7 @@ internal sealed class FlociBlobSeedRunner(
         catch (Exception ex)
         {
             logger.LogError(ex, "Blob seed '{ResourceName}' failed.", seed.Name);
-            await PublishTerminalAsync(seed, slot, KnownResourceStates.FailedToStart, 1, slot.Cycle).ConfigureAwait(false);
+            await PublishTerminalAsync(seed, KnownResourceStates.FailedToStart, 1).ConfigureAwait(false);
 
             if (overwrite)
             {
@@ -154,50 +124,35 @@ internal sealed class FlociBlobSeedRunner(
         }
     }
 
-    private async Task PublishStartingAsync(FlociAzureBlobSeedResource seed, SeedSlot slot, int? cycle = null)
+    private async Task PublishStartingAsync(FlociAzureBlobSeedResource seed)
     {
-        int publishedCycle = cycle ?? slot.Cycle;
         DateTime started = DateTime.UtcNow;
-        slot.SetDesired(KnownResourceStates.Starting, null, started, null, publishedCycle);
         await notifications.PublishUpdateAsync(seed, state => state with
         {
             State = KnownResourceStates.Starting,
             ExitCode = null,
             StartTimeStamp = started,
-            StopTimeStamp = null,
-            Properties = WithCycle(state.Properties, publishedCycle)
+            StopTimeStamp = null
         }).ConfigureAwait(false);
     }
 
     private async Task PublishTerminalAsync(
         FlociAzureBlobSeedResource seed,
-        SeedSlot slot,
         string stateName,
-        int exitCode,
-        int cycle)
+        int exitCode)
     {
-        DateTime started = slot.TryGetDesired(out SeedDesiredState desired) && desired.StartTimeStamp is DateTime start
+        DateTime started = notifications.TryGetCurrentState(seed.Name, out ResourceEvent? current) &&
+            current.Snapshot.StartTimeStamp is DateTime start
             ? start
             : DateTime.UtcNow;
         DateTime stopped = DateTime.UtcNow;
-        slot.SetDesired(stateName, exitCode, started, stopped, cycle);
         await notifications.PublishUpdateAsync(seed, state => state with
         {
             State = stateName,
             ExitCode = exitCode,
             StartTimeStamp = started,
-            StopTimeStamp = stopped,
-            Properties = WithCycle(state.Properties, cycle)
+            StopTimeStamp = stopped
         }).ConfigureAwait(false);
-    }
-
-    private static ImmutableArray<ResourcePropertySnapshot> WithCycle(ImmutableArray<ResourcePropertySnapshot> properties, int cycle)
-    {
-        return
-        [
-            .. properties.Where(property => property.Name != CyclePropertyName),
-            new ResourcePropertySnapshot(CyclePropertyName, cycle)
-        ];
     }
 
     private void EnsureEmulatorRunning(FlociAzureBlobSeedResource seed)
@@ -251,13 +206,10 @@ internal sealed class FlociBlobSeedRunner(
         private readonly object _sync = new();
         private CancellationTokenSource? _attempt;
         private DateTime _attemptStartedAt;
-        private SeedDesiredState? _desired;
 
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
         public Task? Current { get; private set; }
-
-        public int Cycle { get; private set; }
 
         public CancellationTokenSource? CurrentAttempt
         {
@@ -316,38 +268,6 @@ internal sealed class FlociBlobSeedRunner(
             }
         }
 
-        public int NextCycle()
-        {
-            lock (_sync)
-            {
-                Cycle++;
-                return Cycle;
-            }
-        }
-
-        public void SetDesired(string state, int? exitCode, DateTime? startTimeStamp, DateTime? stopTimeStamp, int cycle)
-        {
-            lock (_sync)
-            {
-                _desired = new SeedDesiredState(state, exitCode, startTimeStamp, stopTimeStamp, cycle);
-            }
-        }
-
-        public bool TryGetDesired(out SeedDesiredState desired)
-        {
-            lock (_sync)
-            {
-                if (_desired is null)
-                {
-                    desired = default;
-                    return false;
-                }
-
-                desired = _desired.Value;
-                return true;
-            }
-        }
-
         private void CancelUnlocked(CancellationTokenSource? attempt)
         {
             if (attempt is not null && ReferenceEquals(_attempt, attempt) && !attempt.IsCancellationRequested)
@@ -357,10 +277,3 @@ internal sealed class FlociBlobSeedRunner(
         }
     }
 }
-
-internal readonly record struct SeedDesiredState(
-    string State,
-    int? ExitCode,
-    DateTime? StartTimeStamp,
-    DateTime? StopTimeStamp,
-    int Cycle);
