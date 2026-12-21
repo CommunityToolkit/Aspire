@@ -28,7 +28,7 @@ stimuli:
       - type: output-matches
         name: migration-waits-for-database-readiness
         config:
-          pattern: '\bWithReference\s*\(\s*database\s*\)\s*\.\s*WaitFor\s*\(\s*database\s*\)|\bWaitFor\s*\(\s*database\s*\)\s*\.\s*WithReference\s*\(\s*database\s*\)|\bmigrations\s*\.\s*WaitFor\s*\(\s*database\s*\)'
+          pattern: '\bWithReference\s*\(\s*database\s*\)(?:\s*\.\s*\w+(?:<[^<>]*>)?\s*\((?:[^()]|\([^()]*\))*\))*\s*\.\s*WaitFor\s*\(\s*database\s*\)|\bWaitFor\s*\(\s*database\s*\)(?:\s*\.\s*\w+(?:<[^<>]*>)?\s*\((?:[^()]|\([^()]*\))*\))*\s*\.\s*WithReference\s*\(\s*database\s*\)|\bmigrations\s*\.\s*WaitFor\s*\(\s*database\s*\)'
       - type: output-matches
         name: api-waits-for-migration-completion
         config:
