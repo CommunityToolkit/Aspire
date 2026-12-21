@@ -165,7 +165,7 @@ await builder.addProject('api', '../MyApi/MyApi.csproj')
     .waitForCompletion(seed);
 ```
 
-`name` is the Aspire resource name. The physical blob container name defaults to `name`. Pass `containerName` / `{ containerName }` when the container name should differ. The source path is resolved against the AppHost directory. In run mode the directory must exist; an empty directory still creates the container and finishes with no blobs. Files and directories whose names start with `.` are skipped. Nested paths become blob names with `/` separators.
+`name` is the Aspire resource name. The physical blob container name defaults to `name`. When `containerName` is omitted, `name` must itself be a valid lowercase container name. Pass `containerName` / `{ containerName }` when the container name should differ. The source path is resolved against the AppHost directory. In run mode the directory must exist; an empty directory still creates the container and finishes with no blobs. Files and directories whose names start with `.` are skipped. Nested paths become blob names with `/` separators.
 
 The seed starts after the Floci Azure emulator is ready. Automatic seeding creates the container and uploads blobs that are not already present. It starts again after each emulator restart. The default Floci Azure storage mode is memory, so a restart begins with an empty emulator and the next seed uploads the directory again. Use `WithDataBindMount()` when the emulator should keep blob data across restarts. In that case an automatic seed leaves an existing blob unchanged, including a blob that was edited after the first seed.
 

@@ -21,6 +21,7 @@ const storage = await flociAzure.withStorage({ name: 'storage' });
 await storage.accountName();
 await storage.serviceEndpoint();
 await storage.connectionStringExpression();
+const seed = await storage.addBlobSeed('submission-documents', 'blob-seed');
 
 // A single Floci UI console browses all three clouds — flociAws.withFlociUI() creates the
 // console wired to AWS, then withCloudReference* attaches the Azure and GCP resources to it.
@@ -46,7 +47,8 @@ const apiService = await builder.addDotnetProject("floci-api", apiServiceProject
     .waitFor(flociAws)
     .waitFor(flociAzure)
     .waitFor(flociGcp)
-    .waitFor(storage);
+    .waitFor(storage)
+    .waitForCompletion(seed);
 
 // Resolve the returned child handle from a real container and require an AMQP response.
 await builder.addContainer('servicebus-probe', 'node:22-alpine')

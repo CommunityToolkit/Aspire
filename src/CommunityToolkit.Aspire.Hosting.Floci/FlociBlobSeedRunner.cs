@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Logging;
@@ -209,31 +208,6 @@ internal sealed class FlociBlobSeedRunner(
             throw new InvalidOperationException($"The Floci Azure Storage resource '{seed.Parent.Name}' did not provide a connection string.");
         }
 
-        string? expectedEndpoint = await seed.Parent.ServiceEndpoint.GetValueAsync(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(expectedEndpoint))
-        {
-            throw new InvalidOperationException($"The Floci Azure Storage resource '{seed.Parent.Name}' did not provide a blob endpoint.");
-        }
-
-        DbConnectionStringBuilder builder = new()
-        {
-            ConnectionString = connectionString
-        };
-
-        if (!builder.TryGetValue("BlobEndpoint", out object? blobEndpoint) ||
-            blobEndpoint is not string endpoint ||
-            !string.Equals(endpoint.TrimEnd('/'), expectedEndpoint.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"The connection string for '{seed.Parent.Name}' does not target the selected Floci Azure emulator.");
-        }
-
-        if (!builder.TryGetValue("AccountName", out object? accountName) ||
-            accountName is not string account ||
-            !string.Equals(account, seed.Parent.AccountName, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"The connection string for '{seed.Parent.Name}' does not use the selected Floci Azure storage account.");
-        }
-
         return connectionString;
     }
 
@@ -246,7 +220,18 @@ internal sealed class FlociBlobSeedRunner(
 
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
-        public Task? Current { get; private set; }
+        private Task? _current;
+
+        public Task? Current
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _current;
+                }
+            }
+        }
 
         public CancellationTokenSource? CurrentAttempt
         {
@@ -286,7 +271,10 @@ internal sealed class FlociBlobSeedRunner(
 
         public void Track(Task task)
         {
-            Current = task;
+            lock (_sync)
+            {
+                _current = task;
+            }
         }
 
         public void Cancel(CancellationTokenSource? attempt)

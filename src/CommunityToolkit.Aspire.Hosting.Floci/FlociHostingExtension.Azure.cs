@@ -392,54 +392,6 @@ public static partial class FlociHostingExtension
     }
 
     /// <summary>
-    /// Validates an Azure blob container name independently of the Aspire resource name.
-    /// </summary>
-    /// <param name="containerName">The physical container name.</param>
-    /// <param name="parameterName">The argument name to report when validation fails.</param>
-    internal static void ValidateBlobContainerName(string containerName, string parameterName)
-    {
-        if (containerName.Length is < 3 or > 63)
-        {
-            throw new ArgumentException(
-                $"The blob container name '{containerName}' must be 3 to 63 characters.",
-                parameterName);
-        }
-
-        if (!IsAsciiLetterOrDigit(containerName[0]) || !IsAsciiLetterOrDigit(containerName[^1]))
-        {
-            throw new ArgumentException(
-                $"The blob container name '{containerName}' must start and end with a lowercase ASCII letter or digit.",
-                parameterName);
-        }
-
-        for (int i = 0; i < containerName.Length; i++)
-        {
-            char current = containerName[i];
-            if (current == '-')
-            {
-                if (i > 0 && containerName[i - 1] == '-')
-                {
-                    throw new ArgumentException(
-                        $"The blob container name '{containerName}' cannot contain consecutive hyphens.",
-                        parameterName);
-                }
-
-                continue;
-            }
-
-            if (!IsAsciiLetterOrDigit(current))
-            {
-                throw new ArgumentException(
-                    $"The blob container name '{containerName}' can contain only lowercase ASCII letters, digits, and hyphens.",
-                    parameterName);
-            }
-        }
-    }
-
-    private static bool IsAsciiLetterOrDigit(char value) =>
-        value is >= 'a' and <= 'z' or >= '0' and <= '9';
-
-    /// <summary>
     /// Mounts the Docker socket into the Floci Azure container so that Azure Functions and other
     /// container-backed services can launch sibling containers.
     /// Also sets <c>FLOCI_AZ_DOCKER_DOCKER_HOST</c> to <c>unix:///var/run/docker.sock</c> (the
@@ -504,4 +456,52 @@ public static partial class FlociHostingExtension
         AddOrConfigureFlociUI(builder, configureContainer, containerName);
         return builder;
     }
+
+    /// <summary>
+    /// Validates an Azure blob container name independently of the Aspire resource name.
+    /// </summary>
+    /// <param name="containerName">The physical container name.</param>
+    /// <param name="parameterName">The argument name to report when validation fails.</param>
+    internal static void ValidateBlobContainerName(string containerName, string parameterName)
+    {
+        if (containerName.Length is < 3 or > 63)
+        {
+            throw new ArgumentException(
+                $"The blob container name '{containerName}' must be 3 to 63 characters.",
+                parameterName);
+        }
+
+        if (!IsAsciiLetterOrDigit(containerName[0]) || !IsAsciiLetterOrDigit(containerName[^1]))
+        {
+            throw new ArgumentException(
+                $"The blob container name '{containerName}' must start and end with a lowercase ASCII letter or digit.",
+                parameterName);
+        }
+
+        for (int i = 0; i < containerName.Length; i++)
+        {
+            char current = containerName[i];
+            if (current == '-')
+            {
+                if (i > 0 && containerName[i - 1] == '-')
+                {
+                    throw new ArgumentException(
+                        $"The blob container name '{containerName}' cannot contain consecutive hyphens.",
+                        parameterName);
+                }
+
+                continue;
+            }
+
+            if (!IsAsciiLetterOrDigit(current))
+            {
+                throw new ArgumentException(
+                    $"The blob container name '{containerName}' can contain only lowercase ASCII letters, digits, and hyphens.",
+                    parameterName);
+            }
+        }
+    }
+
+    private static bool IsAsciiLetterOrDigit(char value) =>
+        value is >= 'a' and <= 'z' or >= '0' and <= '9';
 }
