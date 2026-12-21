@@ -12,7 +12,7 @@
       - "aspire"
     restart: "always"
   traefik:
-    image: "docker.io/library/traefik:v3.7"
+    image: "docker.io/library/traefik:v3.8"
     command:
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
