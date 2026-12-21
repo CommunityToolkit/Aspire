@@ -288,6 +288,90 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(0, GetExitCode(app, seed.Resource.Name));
     }
 
+    [Fact]
+    public async Task DependentStartedWhileTheEmulatorStopsWaitsForTheNextSeedRun()
+    {
+        using TemporaryDirectory source = TemporaryDirectory.Create();
+        source.Write("root.txt", "root");
+
+        using CancellationTokenSource timeout = CreateTimeout();
+        using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        IResourceBuilder<FlociAzureContainerResource> azure = builder.AddFlociAzure("floci-az");
+        IResourceBuilder<FlociAzureStorageResource> storage = azure.WithStorage();
+        IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
+        builder.AddExecutable("worker", "dotnet", builder.AppHostDirectory, "--version")
+            .WithExplicitStart()
+            .WaitForCompletion(seed);
+
+        await using DistributedApplication app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        await WaitForFinishedAsync(app, seed.Resource.Name, timeout.Token);
+        DateTime? firstRunStart = GetStartTimeStamp(app, seed.Resource.Name);
+
+        Task<ExecuteCommandResult> restart = app.ResourceCommands.ExecuteCommandAsync(azure.Resource.Name, "restart", timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync(azure.Resource.Name, KnownResourceStates.Stopping, timeout.Token);
+
+        Task<DateTime?> seedStartWhenWorkerRuns = Task.Run(async () =>
+        {
+            await app.ResourceNotifications.WaitForResourceAsync(
+                "worker",
+                [KnownResourceStates.Running, KnownResourceStates.Exited, KnownResourceStates.Finished],
+                timeout.Token);
+            return GetStartTimeStamp(app, seed.Resource.Name);
+        });
+
+        ExecuteCommandResult start = await app.ResourceCommands.ExecuteCommandAsync("worker", "start", timeout.Token);
+        Assert.True(start.Success, start.Message);
+        ExecuteCommandResult restarted = await restart;
+        Assert.True(restarted.Success, restarted.Message);
+        Assert.True(await seedStartWhenWorkerRuns > firstRunStart, "The worker ran before the seed ran again after the emulator restart.");
+    }
+
+    [Fact]
+    public async Task DependentStartedWhileTheEmulatorIsStoppedWaitsForTheNextSeedRun()
+    {
+        using TemporaryDirectory source = TemporaryDirectory.Create();
+        source.Write("root.txt", "root");
+
+        using CancellationTokenSource timeout = CreateTimeout();
+        using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        IResourceBuilder<FlociAzureContainerResource> azure = builder.AddFlociAzure("floci-az");
+        IResourceBuilder<FlociAzureStorageResource> storage = azure.WithStorage();
+        IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
+        builder.AddExecutable("worker", "dotnet", builder.AppHostDirectory, "--version")
+            .WithExplicitStart()
+            .WaitForCompletion(seed);
+
+        await using DistributedApplication app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        await WaitForFinishedAsync(app, seed.Resource.Name, timeout.Token);
+        DateTime? firstRunStart = GetStartTimeStamp(app, seed.Resource.Name);
+
+        ExecuteCommandResult stop = await app.ResourceCommands.ExecuteCommandAsync(azure.Resource.Name, "stop", timeout.Token);
+        Assert.True(stop.Success, stop.Message);
+        await app.ResourceNotifications.WaitForResourceAsync(azure.Resource.Name, KnownResourceStates.Exited, timeout.Token);
+
+        Task<DateTime?> seedStartWhenWorkerRuns = Task.Run(async () =>
+        {
+            await app.ResourceNotifications.WaitForResourceAsync(
+                "worker",
+                [KnownResourceStates.Running, KnownResourceStates.Exited, KnownResourceStates.Finished],
+                timeout.Token);
+            return GetStartTimeStamp(app, seed.Resource.Name);
+        });
+
+        Task<ExecuteCommandResult> start = app.ResourceCommands.ExecuteCommandAsync("worker", "start", timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync(
+            "worker",
+            [KnownResourceStates.Waiting, KnownResourceStates.Running, KnownResourceStates.Exited, KnownResourceStates.Finished],
+            timeout.Token);
+        ExecuteCommandResult emulatorStart = await app.ResourceCommands.ExecuteCommandAsync(azure.Resource.Name, "start", timeout.Token);
+        Assert.True(emulatorStart.Success, emulatorStart.Message);
+        ExecuteCommandResult started = await start;
+        Assert.True(started.Success, started.Message);
+        Assert.True(await seedStartWhenWorkerRuns > firstRunStart, "The worker ran while the emulator was stopped, before the seed ran again.");
+    }
+
     private static CancellationTokenSource CreateTimeout()
     {
         CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);

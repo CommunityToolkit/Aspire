@@ -50,13 +50,14 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
                 }
 
                 string? state = resourceEvent.Snapshot.State?.Text;
-                if (state is not null && KnownResourceStates.TerminalStates.Contains(state))
+                if (state == KnownResourceStates.Stopping || (state is not null && KnownResourceStates.TerminalStates.Contains(state)))
                 {
                     _seededStarts.TryRemove(container.Name, out _);
                     DateTime stoppedAt = resourceEvent.Snapshot.StopTimeStamp ?? DateTime.UtcNow;
                     foreach (FlociAzureBlobSeedResource seedResource in GetSeeds(services, container))
                     {
                         await runner.CancelAsync(seedResource, stoppedAt).ConfigureAwait(false);
+                        await runner.MarkWaitingAsync(seedResource).ConfigureAwait(false);
                     }
 
                     continue;

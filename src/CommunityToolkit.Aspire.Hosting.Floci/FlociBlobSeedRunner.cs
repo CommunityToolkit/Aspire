@@ -53,6 +53,16 @@ internal sealed class FlociBlobSeedRunner(
         }
     }
 
+    internal async Task MarkWaitingAsync(FlociAzureBlobSeedResource seed)
+    {
+        await notifications.PublishUpdateAsync(seed, state => state with
+        {
+            State = KnownResourceStates.Waiting,
+            ExitCode = null,
+            StopTimeStamp = null
+        }).ConfigureAwait(false);
+    }
+
     internal async Task<ExecuteCommandResult> ReseedAsync(FlociAzureBlobSeedResource seed, CancellationToken cancellationToken)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
