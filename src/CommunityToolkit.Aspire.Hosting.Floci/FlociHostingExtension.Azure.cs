@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Lifecycle;
 using CommunityToolkit.Aspire.Hosting.Floci;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Aspire.Hosting;
 
@@ -312,7 +313,10 @@ public static partial class FlociHostingExtension
     /// must exist; an empty directory is allowed. Publish mode skips the local directory check so an
     /// AppHost can be published without the seed files. The seed resource is excluded from the
     /// manifest and does not expose a connection string. Reference the parent storage resource and
-    /// wait for this resource with <c>WaitForCompletion</c>.
+    /// wait for this resource with <c>WaitForCompletion</c>. In run mode the seed starts after the
+    /// owning Floci Azure emulator becomes ready, uploads missing blobs, and starts again after each
+    /// emulator restart. The dashboard command <c>Reseed Blobs</c> creates missing blobs and replaces
+    /// same-named blobs without removing destination-only blobs.
     /// </para>
     /// </remarks>
     /// <ats-summary>Adds a blob seed child resource to Floci Azure Storage</ats-summary>
@@ -360,10 +364,31 @@ public static partial class FlociHostingExtension
 
         FlociAzureBlobSeedResource seed = new(name, physicalContainerName, resolvedSource, builder.Resource);
 
-        return builder.ApplicationBuilder
+        IResourceBuilder<FlociAzureBlobSeedResource> seedBuilder = builder.ApplicationBuilder
             .AddResource(seed)
             .WithParentRelationship(builder)
             .ExcludeFromManifest();
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            builder.ApplicationBuilder.Services.TryAddSingleton<FlociBlobSeedRunner>();
+            builder.ApplicationBuilder.Services.TryAddEventingSubscriber<FlociBlobSeedLifecycle>();
+            seedBuilder.WithCommand(
+                name: "reseed-blobs",
+                displayName: "Reseed Blobs",
+                executeCommand: async context =>
+                {
+                    FlociBlobSeedRunner runner = context.Services.GetRequiredService<FlociBlobSeedRunner>();
+                    return await runner.ReseedAsync(seed, context.CancellationToken).ConfigureAwait(false);
+                },
+                commandOptions: new CommandOptions
+                {
+                    Description = "Upload the seed directory again, creating missing blobs and replacing blobs with the same names.",
+                    ConfirmationMessage = "Reseed blobs from the source directory? Blobs with the same names are replaced. Blobs that exist only in the container are kept."
+                });
+        }
+
+        return seedBuilder;
     }
 
     /// <summary>
