@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\examples\opensearch\CommunityToolkit.Aspire.Hosting.OpenSearch.AppHost\CommunityToolkit.Aspire.Hosting.OpenSearch.AppHost.csproj" />
     <ProjectReference Include="..\..\src\CommunityToolkit.Aspire.Hosting.OpenSearch\CommunityToolkit.Aspire.Hosting.OpenSearch.csproj" />
     <ProjectReference Include="..\CommunityToolkit.Aspire.Testing\CommunityToolkit.Aspire.Testing.csproj" />
   </ItemGroup>

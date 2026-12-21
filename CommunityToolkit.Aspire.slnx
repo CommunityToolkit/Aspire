@@ -161,6 +161,9 @@
     <Project Path="examples/vllm/CommunityToolkit.Aspire.Hosting.VLLM.AppHost/CommunityToolkit.Aspire.Hosting.VLLM.AppHost.csproj" />
     <Project Path="examples/vllm/CommunityToolkit.Aspire.Hosting.VLLM.ConsumerApp/CommunityToolkit.Aspire.Hosting.VLLM.ConsumerApp.csproj" />
   </Folder>
+  <Folder Name="/examples/opensearch/">
+    <Project Path="examples/opensearch/CommunityToolkit.Aspire.Hosting.OpenSearch.AppHost/CommunityToolkit.Aspire.Hosting.OpenSearch.AppHost.csproj" />
+  </Folder>
   <Folder Name="/examples/opentelemetry-collector/">
     <Project Path="examples/opentelemetry-collector/CommunityToolkit.Aspire.Hosting.OpenTelemetryCollector.Api/CommunityToolkit.Aspire.Hosting.OpenTelemetryCollector.Api.csproj" />
     <Project Path="examples/opentelemetry-collector/CommunityToolkit.Aspire.Hosting.OpenTelemetryCollector.AppHost/CommunityToolkit.Aspire.Hosting.OpenTelemetryCollector.AppHost.csproj" />

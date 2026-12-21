@@ -37,10 +37,13 @@ public class OpenSearchFunctionalTests(ITestOutputHelper testOutputHelper)
         await AssertBookIsSearchableAsync(client);
     }
 
-    [Fact]
-    public async Task WithDataVolumeShouldPersistStateBetweenUsages()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithDataShouldPersistStateBetweenUsages(bool useVolume)
     {
         string? volumeName = null;
+        string? bindMountPath = null;
 
         try
         {
@@ -48,12 +51,32 @@ public class OpenSearchFunctionalTests(ITestOutputHelper testOutputHelper)
 
             var opensearch1 = builder1.AddOpenSearch("opensearch");
 
-            // Use a deterministic volume name to prevent them from exhausting the machines if deletion fails
-            volumeName = VolumeNameGenerator.Generate(opensearch1, nameof(WithDataVolumeShouldPersistStateBetweenUsages));
+            if (useVolume)
+            {
+                // Use a deterministic volume name to prevent them from exhausting the machines if deletion fails
+                volumeName = VolumeNameGenerator.Generate(opensearch1, nameof(WithDataShouldPersistStateBetweenUsages));
 
-            // if the volume already exists (because of a crashing previous run), delete it
-            DockerUtils.AttemptDeleteDockerVolume(volumeName, throwOnFailure: true);
-            opensearch1.WithDataVolume(volumeName);
+                // if the volume already exists (because of a crashing previous run), delete it
+                DockerUtils.AttemptDeleteDockerVolume(volumeName, throwOnFailure: true);
+                opensearch1.WithDataVolume(volumeName);
+            }
+            else
+            {
+                bindMountPath = Directory.CreateTempSubdirectory().FullName;
+
+                if (!OperatingSystem.IsWindows())
+                {
+                    // OpenSearch runs as user 1000 inside the container, so the folder must be writable by it
+                    const UnixFileMode ownershipPermissions =
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                        UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+                        UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+
+                    File.SetUnixFileMode(bindMountPath, ownershipPermissions);
+                }
+
+                opensearch1.WithDataBindMount(bindMountPath);
+            }
 
             using (var app = builder1.Build())
             {
@@ -75,7 +98,16 @@ public class OpenSearchFunctionalTests(ITestOutputHelper testOutputHelper)
             }
 
             using var builder2 = TestDistributedApplicationBuilder.Create(testOutputHelper);
-            var opensearch2 = builder2.AddOpenSearch("opensearch").WithDataVolume(volumeName);
+            var opensearch2 = builder2.AddOpenSearch("opensearch");
+
+            if (useVolume)
+            {
+                opensearch2.WithDataVolume(volumeName);
+            }
+            else
+            {
+                opensearch2.WithDataBindMount(bindMountPath!);
+            }
 
             using (var app = builder2.Build())
             {
@@ -101,6 +133,18 @@ public class OpenSearchFunctionalTests(ITestOutputHelper testOutputHelper)
             if (volumeName is not null)
             {
                 DockerUtils.AttemptDeleteDockerVolume(volumeName);
+            }
+
+            if (bindMountPath is not null)
+            {
+                try
+                {
+                    Directory.Delete(bindMountPath, recursive: true);
+                }
+                catch
+                {
+                    // Don't fail test if we can't clean the temporary folder
+                }
             }
         }
     }
