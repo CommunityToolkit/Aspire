@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Utils;
@@ -172,11 +173,15 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
         Assert.True(stop.Success, stop.Message);
         await app.ResourceNotifications.WaitForResourceAsync(azure.Resource.Name, KnownResourceStates.Exited, timeout.Token);
 
+        Stopwatch duration = Stopwatch.StartNew();
         ExecuteCommandResult reseed = await app.ResourceCommands.ExecuteCommandAsync(seed.Resource.Name, "reseed-blobs", timeout.Token);
+        duration.Stop();
         Assert.False(reseed.Success);
         Assert.False(string.IsNullOrWhiteSpace(reseed.Message));
+        Assert.True(duration.Elapsed < TimeSpan.FromSeconds(30), $"Stopped-emulator reseed took {duration.Elapsed}.");
         await app.ResourceNotifications.WaitForResourceAsync(seed.Resource.Name, KnownResourceStates.FailedToStart, timeout.Token);
         Assert.Equal(KnownResourceStates.FailedToStart, GetState(app, seed.Resource.Name));
+        Assert.Equal(1, GetExitCode(app, seed.Resource.Name));
     }
 
     [Fact]
@@ -212,7 +217,10 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
     public async Task StoppingTheAppHostCancelsAnInProgressSeed()
     {
         using TemporaryDirectory source = TemporaryDirectory.Create();
-        source.WriteBytes("payload.bin", 8 * 1024 * 1024);
+        for (int i = 0; i < 80; i++)
+        {
+            source.WriteBytes($"payload-{i:D3}.bin", 512 * 1024);
+        }
 
         using CancellationTokenSource timeout = CreateTimeout();
         using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
@@ -222,9 +230,62 @@ public class AzureBlobSeedFunctionalTests(ITestOutputHelper testOutputHelper)
         await using DistributedApplication app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
         await app.ResourceNotifications.WaitForResourceAsync(seed.Resource.Name, KnownResourceStates.Starting, timeout.Token);
-        Assert.NotEqual(KnownResourceStates.Finished, GetState(app, seed.Resource.Name));
+        Assert.Equal(KnownResourceStates.Starting, GetState(app, seed.Resource.Name));
 
         await app.StopAsync(timeout.Token);
+        Assert.NotEqual(KnownResourceStates.Finished, GetState(app, seed.Resource.Name));
+    }
+
+    [Fact]
+    public async Task WaitForCompletionStartsDependentOnlyAfterBlobsExist()
+    {
+        using TemporaryDirectory source = TemporaryDirectory.Create();
+        source.Write("root.txt", "root");
+        source.WriteBytes("payload.bin", 2 * 1024 * 1024);
+
+        using CancellationTokenSource timeout = CreateTimeout();
+        using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        IResourceBuilder<FlociAzureStorageResource> storage = builder.AddFlociAzure("floci-az").WithStorage();
+        IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
+        builder.AddExecutable("worker", "dotnet", builder.AppHostDirectory, "--version")
+            .WaitForCompletion(seed);
+
+        await using DistributedApplication app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        await app.ResourceNotifications.WaitForResourceAsync(
+            "worker",
+            [KnownResourceStates.Exited, KnownResourceStates.Finished],
+            timeout.Token);
+
+        Assert.Equal(KnownResourceStates.Finished, GetState(app, seed.Resource.Name));
+        Assert.Equal(0, GetExitCode(app, seed.Resource.Name));
+        BlobContainerClient container = await GetContainerAsync(app, storage.Resource.Name, "submission-documents", timeout.Token);
+        Assert.Equal("root", await ReadBlobAsync(container, "root.txt", timeout.Token));
+        Assert.Equal(2 * 1024 * 1024, (await container.GetBlobClient("payload.bin").GetPropertiesAsync(cancellationToken: timeout.Token)).Value.ContentLength);
+    }
+
+    [Fact]
+    public async Task StorageBecomesHealthyBeforeALongSeedFinishes()
+    {
+        using TemporaryDirectory source = TemporaryDirectory.Create();
+        for (int i = 0; i < 80; i++)
+        {
+            source.WriteBytes($"payload-{i:D3}.bin", 512 * 1024);
+        }
+
+        using CancellationTokenSource timeout = CreateTimeout();
+        using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        IResourceBuilder<FlociAzureStorageResource> storage = builder.AddFlociAzure("floci-az").WithStorage();
+        IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
+
+        await using DistributedApplication app = await builder.BuildAsync(timeout.Token);
+        await app.StartAsync(timeout.Token);
+        await app.ResourceNotifications.WaitForResourceHealthyAsync(storage.Resource.Name, timeout.Token);
+
+        string? seedState = GetState(app, seed.Resource.Name);
+        Assert.NotEqual(KnownResourceStates.Finished, seedState);
+        await WaitForFinishedAsync(app, seed.Resource.Name, timeout.Token);
+        Assert.Equal(0, GetExitCode(app, seed.Resource.Name));
     }
 
     private static CancellationTokenSource CreateTimeout()

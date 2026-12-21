@@ -97,8 +97,7 @@ internal static class FlociBlobSeedUploader
     private static bool IsExistingBlob(RequestFailedException exception) =>
         exception.Status is 409 or 412 &&
         (string.Equals(exception.ErrorCode, BlobErrorCode.BlobAlreadyExists.ToString(), StringComparison.OrdinalIgnoreCase) ||
-         string.Equals(exception.ErrorCode, BlobErrorCode.ConditionNotMet.ToString(), StringComparison.OrdinalIgnoreCase) ||
-         exception.Status == 412);
+         string.Equals(exception.ErrorCode, BlobErrorCode.ConditionNotMet.ToString(), StringComparison.OrdinalIgnoreCase));
 }
 
 internal readonly record struct FlociBlobSeedResult(int Uploaded, int Skipped, int FileCount);

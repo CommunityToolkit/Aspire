@@ -272,6 +272,21 @@ public class AzureBlobSeedResourceTests
         Assert.Contains(
             worker.Resource.Annotations.OfType<WaitAnnotation>(),
             annotation => ReferenceEquals(annotation.Resource, storage.Resource) && annotation.WaitType == WaitType.WaitUntilHealthy);
+        ResourceCommandAnnotation command = Assert.Single(seed.Resource.Annotations.OfType<ResourceCommandAnnotation>());
+        Assert.Equal("reseed-blobs", command.Name);
+        Assert.Equal("Reseed Blobs", command.DisplayName);
+        Assert.False(string.IsNullOrWhiteSpace(command.ConfirmationMessage));
+    }
+
+    [Fact]
+    public void AddBlobSeedDoesNotRegisterReseedCommandInPublishMode()
+    {
+        using TemporaryDirectory source = TemporaryDirectory.Create();
+        using IDistributedApplicationTestingBuilder builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        IResourceBuilder<FlociAzureStorageResource> storage = builder.AddFlociAzure("floci-az").WithStorage();
+        IResourceBuilder<FlociAzureBlobSeedResource> seed = storage.AddBlobSeed("submission-documents", source.Path);
+
+        Assert.DoesNotContain(seed.Resource.Annotations, annotation => annotation is ResourceCommandAnnotation);
     }
 
     private static async Task<Dictionary<string, object>> ResolveEnvironmentAsync<T>(

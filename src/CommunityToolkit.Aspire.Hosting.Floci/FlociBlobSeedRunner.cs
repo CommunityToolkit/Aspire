@@ -15,13 +15,13 @@ internal sealed class FlociBlobSeedRunner(
 
     private readonly ConcurrentDictionary<FlociAzureBlobSeedResource, SeedSlot> _slots = new();
 
-    internal Task StartAutomaticAsync(FlociAzureBlobSeedResource seed)
+    internal async Task StartAutomaticAsync(FlociAzureBlobSeedResource seed)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
         CancellationTokenSource attempt = slot.BeginAttempt(CancellationToken.None);
+        await PublishStartingAsync(seed, slot).ConfigureAwait(false);
         Task task = RunTrackedAsync(seed, overwrite: false, attempt);
         slot.Track(task);
-        return Task.CompletedTask;
     }
 
     internal async Task CancelAsync(FlociAzureBlobSeedResource seed, DateTime stoppedAt)
@@ -60,6 +60,7 @@ internal sealed class FlociBlobSeedRunner(
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
         CancellationTokenSource attempt = slot.BeginAttempt(cancellationToken);
+        await PublishStartingAsync(seed, slot).ConfigureAwait(false);
         Task<ExecuteCommandResult> task = ReseedTrackedAsync(seed, attempt);
         slot.Track(task);
         return await task.ConfigureAwait(false);
@@ -123,16 +124,17 @@ internal sealed class FlociBlobSeedRunner(
         {
             int cycle = slot.NextCycle();
             await PublishStartingAsync(seed, slot, cycle).ConfigureAwait(false);
+            EnsureEmulatorRunning(seed);
             string connectionString = await ResolveConnectionStringAsync(seed, cancellationToken).ConfigureAwait(false);
             await FlociBlobSeedUploader.SeedAsync(seed, connectionString, overwrite, logger, cancellationToken).ConfigureAwait(false);
             await PublishTerminalAsync(seed, slot, KnownResourceStates.Finished, 0, cycle).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("Blob seed '{ResourceName}' was cancelled.", seed.Name);
             throw;
         }
-        catch (ObjectDisposedException)
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
@@ -196,6 +198,16 @@ internal sealed class FlociBlobSeedRunner(
             .. properties.Where(property => property.Name != CyclePropertyName),
             new ResourcePropertySnapshot(CyclePropertyName, cycle)
         ];
+    }
+
+    private void EnsureEmulatorRunning(FlociAzureBlobSeedResource seed)
+    {
+        string emulatorName = seed.Parent.Parent.Name;
+        if (!notifications.TryGetCurrentState(emulatorName, out ResourceEvent? current) ||
+            current.Snapshot.State?.Text != KnownResourceStates.Running)
+        {
+            throw new InvalidOperationException($"The Floci Azure emulator '{emulatorName}' is not running.");
+        }
     }
 
     private static async Task<string> ResolveConnectionStringAsync(FlociAzureBlobSeedResource seed, CancellationToken cancellationToken)
