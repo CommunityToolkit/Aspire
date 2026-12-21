@@ -12,13 +12,14 @@ internal sealed class FlociBlobSeedRunner(
 {
     private readonly ConcurrentDictionary<FlociAzureBlobSeedResource, SeedSlot> _slots = new();
 
-    internal async Task StartAutomaticAsync(FlociAzureBlobSeedResource seed)
+    internal Task StartAutomaticAsync(FlociAzureBlobSeedResource seed, CancellationToken applicationStopping)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
-        CancellationTokenSource attempt = slot.BeginAttempt(CancellationToken.None);
-        await PublishStartingAsync(seed).ConfigureAwait(false);
-        Task task = RunTrackedAsync(seed, overwrite: false, attempt);
+        slot.CapturePreviousFinished(notifications, seed);
+        CancellationTokenSource attempt = slot.BeginAttempt(applicationStopping);
+        Task task = RunAsync(seed, overwrite: false, attempt);
         slot.Track(task);
+        return Task.CompletedTask;
     }
 
     internal async Task CancelAsync(FlociAzureBlobSeedResource seed, DateTime stoppedAt)
@@ -49,30 +50,25 @@ internal sealed class FlociBlobSeedRunner(
 
         if (attempt is not null && slot.IsCurrent(attempt))
         {
-            await PublishStartingAsync(seed).ConfigureAwait(false);
+            await RestoreAfterCancelAsync(seed, slot).ConfigureAwait(false);
         }
     }
 
     internal async Task<ExecuteCommandResult> ReseedAsync(FlociAzureBlobSeedResource seed, CancellationToken cancellationToken)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
+        slot.CapturePreviousFinished(notifications, seed);
         CancellationTokenSource attempt = slot.BeginAttempt(cancellationToken);
-        await PublishStartingAsync(seed).ConfigureAwait(false);
         Task<ExecuteCommandResult> task = ReseedTrackedAsync(seed, attempt);
         slot.Track(task);
         return await task.ConfigureAwait(false);
-    }
-
-    private async Task RunTrackedAsync(FlociAzureBlobSeedResource seed, bool overwrite, CancellationTokenSource attempt)
-    {
-        await RunAsync(seed, overwrite, attempt.Token).ConfigureAwait(false);
     }
 
     private async Task<ExecuteCommandResult> ReseedTrackedAsync(FlociAzureBlobSeedResource seed, CancellationTokenSource attempt)
     {
         try
         {
-            await RunAsync(seed, overwrite: true, attempt.Token).ConfigureAwait(false);
+            await RunAsync(seed, overwrite: true, attempt).ConfigureAwait(false);
             return CommandResults.Success();
         }
         catch (OperationCanceledException) when (attempt.IsCancellationRequested)
@@ -85,28 +81,38 @@ internal sealed class FlociBlobSeedRunner(
         }
     }
 
-    private async Task RunAsync(FlociAzureBlobSeedResource seed, bool overwrite, CancellationToken cancellationToken)
+    private async Task RunAsync(FlociAzureBlobSeedResource seed, bool overwrite, CancellationTokenSource attempt)
     {
         SeedSlot slot = _slots.GetOrAdd(seed, static _ => new SeedSlot());
-        await slot.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await slot.Gate.WaitAsync(attempt.Token).ConfigureAwait(false);
         ILogger logger = loggers.GetLogger(seed);
 
         try
         {
             await PublishStartingAsync(seed).ConfigureAwait(false);
             EnsureEmulatorRunning(seed);
-            string connectionString = await ResolveConnectionStringAsync(seed, cancellationToken).ConfigureAwait(false);
-            await FlociBlobSeedUploader.SeedAsync(seed, connectionString, overwrite, logger, cancellationToken).ConfigureAwait(false);
+            string connectionString = await ResolveConnectionStringAsync(seed, attempt.Token).ConfigureAwait(false);
+            await FlociBlobSeedUploader.SeedAsync(seed, connectionString, overwrite, logger, attempt.Token).ConfigureAwait(false);
             await PublishTerminalAsync(seed, KnownResourceStates.Finished, 0).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (attempt.IsCancellationRequested)
         {
             logger.LogInformation("Blob seed '{ResourceName}' was cancelled.", seed.Name);
+            if (slot.IsCurrent(attempt))
+            {
+                await RestoreAfterCancelAsync(seed, slot).ConfigureAwait(false);
+            }
+
             throw;
         }
-        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        catch (ObjectDisposedException) when (attempt.IsCancellationRequested)
         {
-            throw new OperationCanceledException(cancellationToken);
+            if (slot.IsCurrent(attempt))
+            {
+                await RestoreAfterCancelAsync(seed, slot).ConfigureAwait(false);
+            }
+
+            throw new OperationCanceledException(attempt.Token);
         }
         catch (Exception ex)
         {
@@ -152,6 +158,36 @@ internal sealed class FlociBlobSeedRunner(
             ExitCode = exitCode,
             StartTimeStamp = started,
             StopTimeStamp = stopped
+        }).ConfigureAwait(false);
+    }
+
+    private async Task RestoreAfterCancelAsync(FlociAzureBlobSeedResource seed, SeedSlot slot)
+    {
+        if (!notifications.TryGetCurrentState(seed.Name, out ResourceEvent? current) ||
+            current.Snapshot.State?.Text != KnownResourceStates.Starting)
+        {
+            return;
+        }
+
+        if (slot.TryGetPreviousFinished(out FinishedSnapshot previous))
+        {
+            await notifications.PublishUpdateAsync(seed, state => state with
+            {
+                State = KnownResourceStates.Finished,
+                ExitCode = previous.ExitCode,
+                StartTimeStamp = previous.StartTimeStamp,
+                StopTimeStamp = previous.StopTimeStamp
+            }).ConfigureAwait(false);
+            return;
+        }
+
+        DateTime started = current.Snapshot.StartTimeStamp ?? DateTime.UtcNow;
+        await notifications.PublishUpdateAsync(seed, state => state with
+        {
+            State = KnownResourceStates.Exited,
+            ExitCode = 1,
+            StartTimeStamp = started,
+            StopTimeStamp = DateTime.UtcNow
         }).ConfigureAwait(false);
     }
 
@@ -206,6 +242,7 @@ internal sealed class FlociBlobSeedRunner(
         private readonly object _sync = new();
         private CancellationTokenSource? _attempt;
         private DateTime _attemptStartedAt;
+        private FinishedSnapshot? _previousFinished;
 
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
@@ -268,6 +305,44 @@ internal sealed class FlociBlobSeedRunner(
             }
         }
 
+        public void CapturePreviousFinished(ResourceNotificationService notifications, FlociAzureBlobSeedResource seed)
+        {
+            lock (_sync)
+            {
+                if (notifications.TryGetCurrentState(seed.Name, out ResourceEvent? current) &&
+                    current.Snapshot.State?.Text == KnownResourceStates.Finished)
+                {
+                    _previousFinished = new FinishedSnapshot(
+                        current.Snapshot.ExitCode,
+                        current.Snapshot.StartTimeStamp,
+                        current.Snapshot.StopTimeStamp);
+                    return;
+                }
+
+                if (current?.Snapshot.State?.Text == KnownResourceStates.Starting)
+                {
+                    return;
+                }
+
+                _previousFinished = null;
+            }
+        }
+
+        public bool TryGetPreviousFinished(out FinishedSnapshot previous)
+        {
+            lock (_sync)
+            {
+                if (_previousFinished is null)
+                {
+                    previous = default;
+                    return false;
+                }
+
+                previous = _previousFinished.Value;
+                return true;
+            }
+        }
+
         private void CancelUnlocked(CancellationTokenSource? attempt)
         {
             if (attempt is not null && ReferenceEquals(_attempt, attempt) && !attempt.IsCancellationRequested)
@@ -276,4 +351,9 @@ internal sealed class FlociBlobSeedRunner(
             }
         }
     }
+
+    private readonly record struct FinishedSnapshot(
+        int? ExitCode,
+        DateTime? StartTimeStamp,
+        DateTime? StopTimeStamp);
 }

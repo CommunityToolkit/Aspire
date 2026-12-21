@@ -6,6 +6,7 @@ using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace CommunityToolkit.Aspire.Hosting.Floci;
 
@@ -21,8 +22,6 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
         if (executionContext.IsRunMode)
         {
             eventing.Subscribe<BeforeStartEvent>(OnBeforeStartAsync);
-            eventing.Subscribe<ResourceReadyEvent>(OnContainerReadyAsync);
-            eventing.Subscribe<ResourceStoppedEvent>(OnContainerStoppedAsync);
         }
 
         return Task.CompletedTask;
@@ -34,31 +33,6 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
         ResourceNotificationService notifications = @event.Services.GetRequiredService<ResourceNotificationService>();
         _ = WatchAsync(@event.Services, notifications, lifetime.ApplicationStopping);
         return Task.CompletedTask;
-    }
-
-    private async Task OnContainerReadyAsync(ResourceReadyEvent @event, CancellationToken cancellationToken)
-    {
-        if (@event.Resource is not FlociAzureContainerResource container)
-        {
-            return;
-        }
-
-        await StartSeedsForCurrentCycleAsync(container, @event.Services).ConfigureAwait(false);
-    }
-
-    private async Task OnContainerStoppedAsync(ResourceStoppedEvent @event, CancellationToken cancellationToken)
-    {
-        if (@event.Resource is not FlociAzureContainerResource container)
-        {
-            return;
-        }
-
-        _seededStarts.TryRemove(container.Name, out _);
-        DateTime stoppedAt = @event.ResourceEvent.Snapshot.StopTimeStamp ?? DateTime.UtcNow;
-        foreach (FlociAzureBlobSeedResource seed in GetSeeds(@event.Services, container))
-        {
-            await runner.CancelAsync(seed, stoppedAt).ConfigureAwait(false);
-        }
     }
 
     private async Task WatchAsync(
@@ -91,16 +65,26 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
                 if (resourceEvent.Snapshot.HealthStatus == HealthStatus.Healthy &&
                     resourceEvent.Snapshot.State?.Text == KnownResourceStates.Running)
                 {
-                    await StartSeedsForCurrentCycleAsync(container, services).ConfigureAwait(false);
+                    await StartSeedsForCurrentCycleAsync(container, services, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+        catch (Exception ex)
+        {
+            ILoggerFactory loggerFactory = services.GetRequiredService<ILoggerFactory>();
+            loggerFactory.CreateLogger<FlociBlobSeedLifecycle>().LogError(
+                ex,
+                "Blob seed watch stopped unexpectedly.");
+        }
     }
 
-    private async Task StartSeedsForCurrentCycleAsync(FlociAzureContainerResource container, IServiceProvider services)
+    private async Task StartSeedsForCurrentCycleAsync(
+        FlociAzureContainerResource container,
+        IServiceProvider services,
+        CancellationToken applicationStopping)
     {
         ResourceNotificationService notifications = services.GetRequiredService<ResourceNotificationService>();
         if (!notifications.TryGetCurrentState(container.Name, out ResourceEvent? current) ||
@@ -131,9 +115,10 @@ internal sealed class FlociBlobSeedLifecycle(FlociBlobSeedRunner runner) : IDist
                 break;
             }
         }
+
         foreach (FlociAzureBlobSeedResource seed in GetSeeds(services, container))
         {
-            await runner.StartAutomaticAsync(seed).ConfigureAwait(false);
+            await runner.StartAutomaticAsync(seed, applicationStopping).ConfigureAwait(false);
         }
     }
 
