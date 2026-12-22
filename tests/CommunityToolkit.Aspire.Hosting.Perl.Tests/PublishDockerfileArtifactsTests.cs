@@ -442,6 +442,46 @@ public class PublishDockerfileArtifactsTests
         Assert.Contains("cpanm --installdeps --notest .", dockerfile);
     }
 
+    [Theory]
+    [InlineData(EntrypointType.Script, "worker.pl", "ENTRYPOINT [\"perl\",\"worker.pl\"]")]
+    [InlineData(EntrypointType.Module, "MyApp::Worker", "ENTRYPOINT [\"perl\",\"-MMyApp::Worker\",\"-e\",\"MyApp::Worker->run()\"]")]
+    [InlineData(EntrypointType.API, "server.pl", "ENTRYPOINT [\"perl\",\"server.pl\",\"daemon\"]")]
+    [InlineData(EntrypointType.Executable, "perl-worker", "ENTRYPOINT [\"perl-worker\"]")]
+    public async Task Publish_WithEntrypoint_UsesLatestEntrypoint(
+        EntrypointType entrypointType,
+        string entrypoint,
+        string expectedEntrypoint)
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+
+        var result = await PublishAsync(
+            temp,
+            appDir,
+            app => app
+                .WithArgs("--before")
+                .WithEntrypoint(entrypointType, entrypoint)
+                .WithArgs("--verbose"));
+
+        var dockerfile = await File.ReadAllTextAsync(
+            result.DockerfilePath,
+            TestContext.Current.CancellationToken);
+        Assert.Contains(expectedEntrypoint, dockerfile);
+        Assert.DoesNotContain("ENTRYPOINT [\"perl\",\"app.pl\"]", dockerfile);
+
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(result.OutputDirectory, "aspire-manifest.json"),
+            TestContext.Current.CancellationToken));
+        var args = manifest.RootElement
+            .GetProperty("resources")
+            .GetProperty(ResourceName)
+            .GetProperty("args")
+            .EnumerateArray()
+            .Select(argument => argument.GetString()!)
+            .ToArray();
+        Assert.Equal(["--verbose"], args);
+    }
+
     [Fact]
     public async Task Publish_WithAuthoredDockerfile_UsesAuthoredDockerfileUnchanged()
     {
@@ -456,6 +496,145 @@ public class PublishDockerfileArtifactsTests
         Assert.Equal(authored, await File.ReadAllTextAsync(result.DockerfilePath, TestContext.Current.CancellationToken));
         Assert.False(File.Exists(result.DockerfilePath + ".dockerignore"));
         Assert.Empty(Directory.GetFiles(result.OutputDirectory, "*.dockerignore", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Publish_WithSameEntrypointAndAuthoredDockerfile_UsesAuthoredDockerfileUnchanged()
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        const string authored = "FROM scratch\nENTRYPOINT [\"perl\",\"app.pl\"]\n";
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), authored);
+
+        var result = await PublishAsync(
+            temp,
+            appDir,
+            app => app.WithEntrypoint(EntrypointType.Script, "app.pl"));
+
+        Assert.Equal(Path.Combine(appDir, "Dockerfile"), result.DockerfilePath, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(authored, await File.ReadAllTextAsync(
+            result.DockerfilePath,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(EntrypointType.Script, "app.pl", "./app.pl")]
+    [InlineData(EntrypointType.API, "app.pl", "./app.pl")]
+    [InlineData(EntrypointType.Executable, "bin/worker", "./bin/worker")]
+    [InlineData(EntrypointType.Executable, "./worker", "./sub/../worker")]
+    public async Task Publish_WithEquivalentEntrypointPathAndAuthoredDockerfile_Succeeds(
+        EntrypointType entrypointType,
+        string initialEntrypoint,
+        string updatedEntrypoint)
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        const string authored = "FROM scratch\nENTRYPOINT [\"perl\",\"app.pl\"]\n";
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), authored);
+
+        var result = await PublishAsync(
+            temp,
+            appDir,
+            app => app.WithEntrypoint(entrypointType, updatedEntrypoint),
+            initialEntrypointType: entrypointType,
+            initialEntrypoint: initialEntrypoint);
+
+        Assert.Equal(Path.Combine(appDir, "Dockerfile"), result.DockerfilePath, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(authored, await File.ReadAllTextAsync(
+            result.DockerfilePath,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("worker", "./worker")]
+    [InlineData("./worker", "worker")]
+    public async Task Publish_WithExecutablePathQualificationChangeAndAuthoredDockerfile_FailsWithActionableError(
+        string initialEntrypoint,
+        string updatedEntrypoint)
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), "FROM scratch\n");
+        var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
+        var builder = DistributedApplication.CreateBuilder(
+            ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
+        using var errorLogger = new PublishErrorLoggerProvider();
+        builder.Services.AddLogging(logging => logging.AddProvider(errorLogger));
+        builder.AddPerlExecutable(ResourceName, appDir, initialEntrypoint)
+            .WithEntrypoint(EntrypointType.Executable, updatedEntrypoint);
+
+        using var app = builder.Build();
+        await app.RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(errorLogger.Exceptions, exception =>
+            exception is DistributedApplicationException &&
+            exception.Message.Contains(ResourceName, StringComparison.Ordinal) &&
+            exception.Message.Contains(updatedEntrypoint, StringComparison.Ordinal) &&
+            exception.Message.Contains("Dockerfile", StringComparison.Ordinal) &&
+            exception.Message.Contains("WithEntrypoint", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Publish_WithChangedEntrypointAndAuthoredDockerfile_FailsWithActionableError()
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), "FROM scratch\n");
+        var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
+        var builder = DistributedApplication.CreateBuilder(
+            ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
+        using var errorLogger = new PublishErrorLoggerProvider();
+        builder.Services.AddLogging(logging => logging.AddProvider(errorLogger));
+        builder.AddPerlScript(ResourceName, appDir, "app.pl")
+            .WithEntrypoint(EntrypointType.Module, "MyApp::Worker");
+
+        using var app = builder.Build();
+        await app.RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains(errorLogger.Exceptions, exception =>
+            exception is DistributedApplicationException &&
+            exception.Message.Contains(ResourceName, StringComparison.Ordinal) &&
+            exception.Message.Contains("MyApp::Worker", StringComparison.Ordinal) &&
+            exception.Message.Contains("Dockerfile", StringComparison.Ordinal) &&
+            exception.Message.Contains("WithEntrypoint", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Publish_WithChangedEntrypointAndExplicitContainerEntrypoint_Succeeds()
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), "FROM scratch\n");
+
+        var result = await PublishAsync(temp, appDir, app => app
+            .WithEntrypoint(EntrypointType.Module, "MyApp::Worker")
+            .PublishAsDockerFile(container => container.WithEntrypoint("perl")));
+
+        Assert.Equal(Path.Combine(appDir, "Dockerfile"), result.DockerfilePath, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Publish_WithChangedEntrypointAndExcludedResource_Succeeds()
+    {
+        using var temp = new TempDirectory();
+        var appDir = CreateAppDirectory(temp);
+        File.WriteAllText(Path.Combine(appDir, "Dockerfile"), "FROM scratch\n");
+        var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
+        var builder = DistributedApplication.CreateBuilder(
+            ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
+        builder.AddPerlScript(ResourceName, appDir, "app.pl")
+            .WithEntrypoint(EntrypointType.Module, "MyApp::Worker")
+            .ExcludeFromManifest();
+
+        using var app = builder.Build();
+        await app.RunAsync(TestContext.Current.CancellationToken);
+
+        using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(
+            Path.Combine(outputDir, "aspire-manifest.json"),
+            TestContext.Current.CancellationToken));
+        Assert.False(manifest.RootElement
+            .GetProperty("resources")
+            .TryGetProperty(ResourceName, out _));
     }
 
     [Theory]
@@ -586,7 +765,9 @@ public class PublishDockerfileArtifactsTests
         TempDirectory temp,
         string appDir,
         Action<IResourceBuilder<PerlAppResource>>? configure = null,
-        bool mojolicious = false)
+        bool mojolicious = false,
+        EntrypointType initialEntrypointType = EntrypointType.Script,
+        string initialEntrypoint = "app.pl")
     {
         var outputDir = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName;
 
@@ -594,8 +775,14 @@ public class PublishDockerfileArtifactsTests
             ["--operation", "publish", "--publisher", "manifest", "--output-path", outputDir, "--step", "publish-manifest"]);
 
         var app = mojolicious
-            ? builder.AddMojoliciousApp(ResourceName, appDir, "app.pl")
-            : builder.AddPerlScript(ResourceName, appDir, "app.pl");
+            ? builder.AddMojoliciousApp(ResourceName, appDir, initialEntrypoint)
+            : initialEntrypointType switch
+            {
+                EntrypointType.Script => builder.AddPerlScript(ResourceName, appDir, initialEntrypoint),
+                EntrypointType.API => builder.AddPerlApi(ResourceName, appDir, initialEntrypoint),
+                EntrypointType.Executable => builder.AddPerlExecutable(ResourceName, appDir, initialEntrypoint),
+                _ => throw new ArgumentOutOfRangeException(nameof(initialEntrypointType), initialEntrypointType, null)
+            };
         configure?.Invoke(app);
 
         using (var distributedApp = builder.Build())
