@@ -8,6 +8,6 @@ internal static class OllamaContainerImageTags
     /// <summary>ollama/ollama</summary>
     public const string Image = "ollama/ollama";
 
-    /// <summary>0.40.22</summary>
-    public const string Tag = "0.40.22";
+    /// <summary>0.40.25</summary>
+    public const string Tag = "0.40.25";
 }

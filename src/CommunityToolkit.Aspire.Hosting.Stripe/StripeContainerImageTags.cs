@@ -4,5 +4,5 @@ internal static class StripeContainerImageTags
 {
     public const string Registry = "docker.io";
     public const string Image = "stripe/stripe-cli";
-    public const string Tag = "v1.56.3";
+    public const string Tag = "v1.57.0";
 }

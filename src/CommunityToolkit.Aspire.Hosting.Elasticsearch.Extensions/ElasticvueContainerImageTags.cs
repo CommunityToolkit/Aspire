@@ -15,5 +15,5 @@ internal static class ElasticvueContainerImageTags {
     /// <summary>  
     /// The Elasticvue container image tag.  
     /// </summary>  
-    public const string Tag = "2.0.1";  
+    public const string Tag = "2.0.2";  
 }

@@ -15,5 +15,5 @@ internal static class OAuth2ProxyContainerImageTags
     public const string Image = "oauth2-proxy/oauth2-proxy";
 
     /// <remarks>v7.15.5</remarks>
-    public const string Tag = "v7.15.5";
+    public const string Tag = "v7.15.6";
 }
