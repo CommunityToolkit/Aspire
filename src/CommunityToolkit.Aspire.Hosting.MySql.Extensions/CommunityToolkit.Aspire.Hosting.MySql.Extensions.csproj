@@ -10,6 +10,7 @@
     <PackageReference Include="Aspire.Hosting.MySql" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" VersionOverride="10.0.15" />
     <PackageReference Include="MySqlConnector" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
