@@ -54,6 +54,8 @@ builder.AddProject<Projects.MyApi>("api")
 
 vLLM's engine processes communicate through shared memory, so the container starts with `--shm-size 8g`. The container runtime's default `/dev/shm` is too small for the engine to start. To override the size, call `WithContainerRuntimeArgs("--shm-size", "16g")`. For multi-GPU tensor parallelism, `WithContainerRuntimeArgs("--ipc", "host")` is an alternative.
 
+The default images are `vllm/vllm-openai:v0.35.0` (NVIDIA, built with CUDA 13.2) and `vllm/vllm-openai-rocm:v0.35.0` (AMD, built with ROCm 10.1). The CUDA image requires a host NVIDIA driver that supports CUDA 13.2, and the ROCm image requires a compatible host ROCm/amdgpu driver. These images use Python 3.14. vLLM 0.35 also removes some models and server options, including Mamba1 and DBRX models, the `lm-format-enforcer` structured-outputs backend, and `--disable-cascade-attn`; see the [vLLM release notes](https://github.com/vllm-project/vllm/releases) before upgrading. To keep an older release, override the tag with `.WithImageTag("v0.33.0")`.
+
 To run without a GPU, use vLLM's CPU image, for example `.WithImage("vllm/vllm-openai-cpu", "v0.33.0")`. The CPU image reserves most of the host memory for the KV cache by default; set `VLLM_CPU_KVCACHE_SPACE` (in GiB) with `.WithEnvironment("VLLM_CPU_KVCACHE_SPACE", "1")` to limit it.
 
 For low-resource CPU development or smoke tests, `.WithArgs("--enforce-eager")` can reduce startup time by disabling graph compilation and JIT warmup. This may reduce inference throughput compared with compiled execution.
