@@ -37,7 +37,7 @@ public static partial class FlociHostingExtension
             .WithEnvironment(FlociAzureContainerResource.HostnameEnvVar, name)
             .WithEnvironment(resource.StorageModeEnvVar, "memory")
             .WithHttpHealthCheck(
-                path: "/_floci/health",
+                path: "/ready",
                 statusCode: 200,
                 endpointName: resource.EndpointName);
 

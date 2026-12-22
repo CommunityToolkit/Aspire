@@ -1,5 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using CommunityToolkit.Aspire.Hosting.Floci;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting;
 
@@ -109,6 +111,28 @@ public static partial class FlociHostingExtension
         return builder
             .WithEnvironment(builder.Resource.StorageModeEnvVar, "persistent")
             .WithBindMount(source, "/app/data", isReadOnly);
+    }
+
+    /// <summary>
+    /// Readiness gate shared by <c>AddFlociAws</c>/<c>AddFlociGcp</c>. Those images do not serve
+    /// <c>/ready</c>, and <c>/_floci/health</c> answers as soon as the HTTP port is up, so the
+    /// resource is healthy once <see cref="FlociInitReadinessHealthCheck"/> reads
+    /// <c>/_floci/init</c> reporting <c>completed.ready</c>. floci-az is the mirror image — it
+    /// serves <c>/ready</c> and 404s on <c>/_floci/init</c> — so <c>AddFlociAzure</c> keeps
+    /// <c>WithHttpHealthCheck("/ready")</c>.
+    /// </summary>
+    internal static IResourceBuilder<TFloci> WithInitReadinessCheck<TFloci>(this IResourceBuilder<TFloci> builder)
+        where TFloci : FlociContainerResource
+    {
+        string healthCheckKey = $"floci_{builder.Resource.Name}_init-ready";
+
+        builder.ApplicationBuilder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+            healthCheckKey,
+            _ => new FlociInitReadinessHealthCheck(builder.Resource),
+            failureStatus: HealthStatus.Unhealthy,
+            tags: null));
+
+        return builder.WithHealthCheck(healthCheckKey);
     }
 }
 

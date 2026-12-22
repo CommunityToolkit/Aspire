@@ -85,4 +85,49 @@ public class AppHostTests(AspireIntegrationTestFixture<Projects.CommunityToolkit
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task AzureReportsReadyOnceHealthy()
+    {
+        // floci-az serves /ready (503 DOWN until startup finishes) and 404s on /_floci/init, so its
+        // health check waits on /ready; reading the body here proves "healthy" means fully started.
+        await fixture.ResourceNotificationService
+            .WaitForResourceHealthyAsync(AzureResourceName, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken);
+
+        HttpClient httpClient = fixture.CreateHttpClient(AzureResourceName, "azure");
+
+        var ready = await httpClient.GetFromJsonAsync<ReadyStatus>("/ready", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(ready);
+        Assert.Equal("UP", ready.Status);
+    }
+
+    [Theory]
+    [InlineData(AwsResourceName, "aws")]
+    [InlineData(GcpResourceName, "gcp")]
+    public async Task AwsAndGcpReportInitReadyOnceHealthy(string resourceName, string endpointName)
+    {
+        // floci-aws / floci-gcp have no /ready; their health check reads /_floci/init, which answers
+        // 200 even before completed.ready — so the body, not the status code, is the proof.
+        await fixture.ResourceNotificationService
+            .WaitForResourceHealthyAsync(resourceName, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromMinutes(5), TestContext.Current.CancellationToken);
+
+        HttpClient httpClient = fixture.CreateHttpClient(resourceName, endpointName);
+
+        var init = await httpClient.GetFromJsonAsync<InitStatus>("/_floci/init", TestContext.Current.CancellationToken);
+
+        Assert.NotNull(init);
+        Assert.True(init.Completed.Ready);
+        Assert.False(init.Completed.Shutdown);
+    }
+
+    private sealed record ReadyStatus([property: JsonPropertyName("status")] string Status);
+
+    private sealed record InitStatus([property: JsonPropertyName("completed")] InitCompleted Completed);
+
+    private sealed record InitCompleted(
+        [property: JsonPropertyName("ready")] bool Ready,
+        [property: JsonPropertyName("shutdown")] bool Shutdown);
 }
