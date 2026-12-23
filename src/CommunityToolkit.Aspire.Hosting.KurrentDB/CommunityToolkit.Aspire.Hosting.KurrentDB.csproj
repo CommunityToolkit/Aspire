@@ -9,6 +9,7 @@
     <PackageReference Include="Aspire.Hosting" />
     <PackageReference Include="KurrentDB.Client" />
     <PackageReference Include="OpenTelemetry.Api" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
