@@ -9,9 +9,9 @@ internal static class FlareDockerProxyContainerImageTags
     /// <summary>docker.io</summary>
     public const string Registry = "docker.io";
 
-    /// <summary>tecnativa/docker-socket-proxy</summary>
-    public const string Image = "tecnativa/docker-socket-proxy";
+    /// <summary>wollomatic/socket-proxy</summary>
+    public const string Image = "wollomatic/socket-proxy";
 
-    /// <summary>3.4</summary>
-    public const string Tag = "3.4";
+    /// <summary>1.14.0</summary>
+    public const string Tag = "1.14.0";
 }

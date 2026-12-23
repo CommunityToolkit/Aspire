@@ -83,8 +83,10 @@ The ClickHouse disk configuration is added with `WithContainerFiles`, which the 
 
 `WithResourceGraph()` turns on the dashboard's Resources page, a live graph of the Flare containers, ClickHouse and Redis. It labels those containers and gives the query API read-only access to the container runtime:
 
-- Under `aspire run` and in Docker Compose output, it adds a `tecnativa/docker-socket-proxy` container with the Docker socket mounted read-only. The proxy only allows listing and inspecting containers, and the query API talks to the proxy rather than the socket. The proxy lists every container on the Docker host, so other Flare stacks running on the same host also appear in the graph.
-- When the app is published to a Kubernetes environment, the proxy is left out. The query API runs under its own service account instead, with a role that can only get, list and watch pods and services in its namespace.
+- Under `aspire run` and in Docker Compose output, it adds a `wollomatic/socket-proxy` container with the Docker socket mounted read-only. The proxy accepts connections only from the query API, and only its two requests: listing containers and inspecting one. In Docker Compose output it is attached only to an internal network shared with the query API. It runs as root, because the Docker socket only admits root and the host's `docker` group, whose id differs between hosts. The proxy sees every container on the Docker host, so other Flare stacks running on the same host also appear in the graph.
+- When the query API is published to a Kubernetes environment, the proxy is left out. The query API runs under its own service account instead, with a role that can only get, list and watch pods and services in its namespace.
+
+In an AppHost with more than one compute environment, the query API's environment (set with `WithComputeEnvironment`) decides which of the two is used.
 
 ### Other options
 

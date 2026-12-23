@@ -3,6 +3,8 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Docker;
+using ComposeNetwork = Aspire.Hosting.Docker.Resources.ComposeNodes.Network;
+using ComposeService = Aspire.Hosting.Docker.Resources.ComposeNodes.Service;
 using Aspire.Hosting.Kubernetes;
 using Aspire.Hosting.Kubernetes.Resources;
 
@@ -19,6 +21,12 @@ public static partial class FlareBuilderExtensions
 
     private const int DockerProxyPort = 2375;
 
+    // The only Docker API requests the query API makes: list containers, and inspect one by its ID. The proxy anchors
+    // the pattern at both ends, so archives, exports, logs and every other route are refused.
+    private const string DockerProxyUser = "0:0";
+
+    private const string DockerProxyAllowedGets = @"(/v[0-9.]+)?/containers/(json|[a-f0-9]{12,64}/json)";
+
     /// <summary>
     /// Turns on the Resources page of the Flare dashboard, a live graph of the Flare containers and the
     /// ClickHouse and Redis resources they use. The query API reads the graph from the container runtime:
@@ -34,12 +42,13 @@ public static partial class FlareBuilderExtensions
     /// <c>flare.relationships</c> labels, both locally and in Docker Compose and Kubernetes output.
     /// </para>
     /// <para>
-    /// Locally and with Docker Compose, a <c>tecnativa/docker-socket-proxy</c> container is added with the
-    /// Docker socket mounted read-only. It allows only listing and inspecting containers, and the query API
-    /// talks to the proxy, never to the socket.
+    /// Locally and with Docker Compose, a <c>wollomatic/socket-proxy</c> container is added with the Docker socket
+    /// mounted read-only. It accepts connections only from the query API, and only the two requests the API makes:
+    /// listing containers and inspecting one. In Docker Compose output the proxy is attached only to an internal
+    /// network shared with the query API.
     /// </para>
     /// <para>
-    /// When the app is published to a Kubernetes environment, no proxy is added. Instead the query API runs
+    /// When the query API is published to a Kubernetes environment, no proxy is added. Instead the query API runs
     /// under its own service account, with a role that can only get, list and watch pods and services in its
     /// namespace.
     /// </para>
@@ -71,17 +80,22 @@ public static partial class FlareBuilderExtensions
         var proxy = applicationBuilder.AddContainer($"{resource.Name}-docker-proxy", FlareDockerProxyContainerImageTags.Image, FlareDockerProxyContainerImageTags.Tag)
             .WithImageRegistry(FlareDockerProxyContainerImageTags.Registry)
             .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock", isReadOnly: true)
-            .WithEnvironment("CONTAINERS", "1")
-            .WithEnvironment("POST", "0")
+            .WithEnvironment("SP_LISTENIP", "0.0.0.0")
+            // The proxy looks the name up on every request, so it doesn't matter which container starts first.
+            .WithEnvironment("SP_ALLOWFROM", resource.Api.Name)
+            .WithEnvironment("SP_ALLOW_GET", DockerProxyAllowedGets)
+            // The image runs as nobody, but the Docker socket only admits root and the host's docker group, whose id
+            // differs between hosts.
+            .WithContainerRuntimeArgs("--user", DockerProxyUser)
             .WithHttpEndpoint(targetPort: DockerProxyPort, name: "http")
             .WithParentRelationship(builder)
             .WithIconName("PlugConnected");
 
-        // Decided when the environment is read rather than now, so a Kubernetes environment added after this
-        // call still counts. `aspire run` always runs on Docker, even with a Kubernetes environment registered.
+        // Decided when the environment is read rather than now, so an environment added or assigned after this call
+        // still counts.
         api.WithEnvironment(context =>
         {
-            if (TargetsKubernetes(applicationBuilder))
+            if (GetApiComputeEnvironment(applicationBuilder, resource.Api) is KubernetesEnvironmentResource)
             {
                 context.EnvironmentVariables["KubernetesResources__Enabled"] = "true";
             }
@@ -113,11 +127,20 @@ public static partial class FlareBuilderExtensions
                     {
                         applicationBuilder.CreateResourceBuilder(label.Resource).PublishAsKubernetesService(label.Apply);
                     }
+                }
 
-                    api.PublishAsKubernetesService(service => AddResourceGraphRbac(service, resource.Name));
+                switch (GetApiComputeEnvironment(applicationBuilder, resource.Api))
+                {
+                    case KubernetesEnvironmentResource:
+                        api.PublishAsKubernetesService(service => AddResourceGraphRbac(service, resource.Name));
 
-                    // A Docker socket has no meaning on a Kubernetes node, so the proxy is left out there.
-                    proxy.ExcludeFromManifest();
+                        // A Docker socket has no meaning on a Kubernetes node, so the proxy is left out there.
+                        proxy.ExcludeFromManifest();
+                        break;
+
+                    case DockerComposeEnvironmentResource compose:
+                        IsolateDockerProxy(applicationBuilder, compose, api, proxy);
+                        break;
                 }
 
                 return Task.CompletedTask;
@@ -127,16 +150,59 @@ public static partial class FlareBuilderExtensions
         return builder;
     }
 
-    private static bool TargetsKubernetes(IDistributedApplicationBuilder builder) =>
-        builder.ExecutionContext.IsPublishMode && builder.Resources.OfType<KubernetesEnvironmentResource>().Any();
+    // The environment the query API is published to: the one it was assigned with WithComputeEnvironment, or the
+    // only one there is. `aspire run` always runs containers on Docker, so there is none in run mode.
+    private static IComputeEnvironmentResource? GetApiComputeEnvironment(IDistributedApplicationBuilder builder, FlareApiResource api)
+    {
+        if (!builder.ExecutionContext.IsPublishMode)
+        {
+            return null;
+        }
+
+        if (api.GetComputeEnvironment() is { } assigned)
+        {
+            return assigned;
+        }
+
+        var environments = builder.Resources.OfType<IComputeEnvironmentResource>().Take(2).ToList();
+        return environments.Count == 1 ? environments[0] : null;
+    }
+
+    // The proxy can inspect every container on the host, so in Compose output it joins only an internal network shared
+    // with the query API, and is published to the same environment as the API.
+    private static void IsolateDockerProxy(
+        IDistributedApplicationBuilder builder,
+        DockerComposeEnvironmentResource compose,
+        IResourceBuilder<FlareApiResource> api,
+        IResourceBuilder<ContainerResource> proxy)
+    {
+        var network = proxy.Resource.Name;
+        var composeBuilder = builder.CreateResourceBuilder(compose);
+
+        proxy.WithComputeEnvironment(composeBuilder)
+            .PublishAsDockerComposeService((_, service) =>
+            {
+                service.Networks.Clear();
+                service.Networks.Add(network);
+                service.User = DockerProxyUser;
+            });
+
+        api.PublishAsDockerComposeService((_, service) => service.Networks.Add(network));
+
+        composeBuilder.ConfigureComposeFile(file => file.AddNetwork(new ComposeNetwork { Name = network, Driver = "bridge", Internal = true }));
+    }
 
     private static void AddResourceGraphRbac(KubernetesResource service, string name)
     {
+        // Aspire resource names may contain capitals, which Kubernetes object names may not. Aspire lowercases the
+        // names of the objects it generates, and these follow the same rule.
+        var objectName = $"{name}-resource-graph".ToLowerInvariant();
+
         var serviceAccount = new ServiceAccountV1();
-        serviceAccount.Metadata.Name = $"{name}-resource-graph";
+        serviceAccount.Metadata.Name = objectName;
 
         var role = new Role();
-        role.Metadata.Name = $"{name}-resource-graph";
+        role.Metadata.Name = objectName;
         role.Rules.Add(new PolicyRuleV1
         {
             ApiGroups = { "" },
@@ -145,7 +211,7 @@ public static partial class FlareBuilderExtensions
         });
 
         var roleBinding = new RoleBinding();
-        roleBinding.Metadata.Name = $"{name}-resource-graph";
+        roleBinding.Metadata.Name = objectName;
         roleBinding.RoleRef = new RoleRefV1
         {
             ApiGroup = "rbac.authorization.k8s.io",
@@ -188,7 +254,7 @@ public static partial class FlareBuilderExtensions
             }
         }
 
-        public void Apply(Docker.Resources.ComposeNodes.Service service)
+        public void Apply(ComposeService service)
         {
             service.Labels[ResourceLabel] = "true";
             service.Labels[RoleLabel] = Role;

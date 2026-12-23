@@ -23,7 +23,7 @@ public class WithResourceGraphTests
     }
 
     [Fact]
-    public void WithResourceGraphAddsAReadOnlyDockerProxy()
+    public async Task WithResourceGraphAddsAReadOnlyDockerProxy()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
@@ -35,15 +35,22 @@ public class WithResourceGraphTests
         Assert.Equal(FlareDockerProxyContainerImageTags.Image, image.Image);
         Assert.Equal(FlareDockerProxyContainerImageTags.Tag, image.Tag);
 
+        // The SP_* settings below are wollomatic/socket-proxy's; another proxy image would ignore them.
+        Assert.Equal("wollomatic/socket-proxy", image.Image);
+
         var mount = Assert.Single(proxy.Annotations.OfType<ContainerMountAnnotation>());
         Assert.Equal("/var/run/docker.sock", mount.Source);
         Assert.Equal("/var/run/docker.sock", mount.Target);
         Assert.Equal(ContainerMountType.BindMount, mount.Type);
         Assert.True(mount.IsReadOnly);
+
+        // The socket only admits root and the host's docker group.
+        var args = await GetRuntimeArgsAsync(proxy);
+        Assert.Equal(["--user", "0:0"], args);
     }
 
     [Fact]
-    public async Task WithResourceGraphOnlyAllowsListingContainers()
+    public async Task WithResourceGraphOnlyLetsTheApiConnectToTheProxy()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
 
@@ -52,8 +59,37 @@ public class WithResourceGraphTests
         var proxy = Assert.Single(builder.Resources.OfType<ContainerResource>(), resource => resource.Name == "flare-docker-proxy");
         var config = await proxy.GetEnvironmentVariablesAsync(DistributedApplicationOperation.Publish);
 
-        Assert.Equal("1", config["CONTAINERS"]);
-        Assert.Equal("0", config["POST"]);
+        Assert.Equal("flare-api", config["SP_ALLOWFROM"]);
+        Assert.Equal("0.0.0.0", config["SP_LISTENIP"]);
+
+        // Only GET is allowlisted, so every other method is refused.
+        Assert.DoesNotContain(config.Keys, key => key.StartsWith("SP_ALLOW_", StringComparison.Ordinal) && key != "SP_ALLOW_GET");
+    }
+
+    [Theory]
+    [InlineData("/containers/json", true)]
+    [InlineData("/v1.47/containers/json", true)]
+    [InlineData("/containers/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/json", true)]
+    [InlineData("/v1.47/containers/0123456789ab/json", true)]
+    [InlineData("/containers/0123456789ab/archive", false)]
+    [InlineData("/containers/0123456789ab/export", false)]
+    [InlineData("/containers/0123456789ab/logs", false)]
+    [InlineData("/containers/0123456789ab/json/../archive", false)]
+    [InlineData("/containers/my-container/json", false)]
+    [InlineData("/images/json", false)]
+    [InlineData("/info", false)]
+    public async Task WithResourceGraphAllowsOnlyListingAndInspectingContainers(string path, bool allowed)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create();
+
+        CreateFlare(builder).WithResourceGraph();
+
+        var proxy = Assert.Single(builder.Resources.OfType<ContainerResource>(), resource => resource.Name == "flare-docker-proxy");
+        var config = await proxy.GetEnvironmentVariablesAsync(DistributedApplicationOperation.Publish);
+
+        // The proxy anchors the pattern at both ends.
+        var pattern = new System.Text.RegularExpressions.Regex($"^{config["SP_ALLOW_GET"]}$");
+        Assert.Equal(allowed, pattern.IsMatch(path));
     }
 
     [Fact]
@@ -133,14 +169,43 @@ public class WithResourceGraphTests
     }
 
     [Fact]
-    public void WithResourceGraphUsesDockerLocallyEvenWithAKubernetesEnvironment()
+    public async Task WithResourceGraphUsesDockerLocallyEvenWithAKubernetesEnvironment()
     {
         using var builder = TestDistributedApplicationBuilder.Create();
         builder.AddKubernetesEnvironment("k8s");
 
-        CreateFlare(builder).WithResourceGraph();
+        var flare = CreateFlare(builder).WithResourceGraph();
 
-        Assert.Contains(builder.Resources, resource => resource.Name == "flare-docker-proxy");
+        var config = await flare.Resource.Api.GetEnvironmentVariablesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal("{flare-docker-proxy.bindings.http.url}", config["DockerResources__ProxyUrl"]);
+        Assert.False(config.ContainsKey("KubernetesResources__Enabled"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithResourceGraphFollowsTheApisComputeEnvironment(bool apiOnKubernetes)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish);
+        var compose = builder.AddDockerComposeEnvironment("compose");
+        var k8s = builder.AddKubernetesEnvironment("k8s");
+
+        var flare = CreateFlare(builder).WithResourceGraph();
+        var api = builder.CreateResourceBuilder(flare.Resource.Api);
+        if (apiOnKubernetes)
+        {
+            api.WithComputeEnvironment(k8s);
+        }
+        else
+        {
+            api.WithComputeEnvironment(compose);
+        }
+
+        var config = await flare.Resource.Api.GetEnvironmentVariablesAsync(DistributedApplicationOperation.Publish);
+
+        Assert.Equal(apiOnKubernetes, config.ContainsKey("KubernetesResources__Enabled"));
+        Assert.Equal(!apiOnKubernetes, config.ContainsKey("DockerResources__ProxyUrl"));
     }
 
     [Fact]
