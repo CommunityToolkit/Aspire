@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="RavenDB.Client" />
     <PackageReference Include="RavenDB.TestDriver" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>

@@ -8,6 +8,6 @@ internal static class OpenWebUIContainerImageTags
     /// <summary>open-webui/open-webui</summary>
     public const string Image = "open-webui/open-webui";
 
-    /// <summary>0.11.4</summary>
-    public const string Tag = "0.11.4";
+    /// <summary>0.14.3</summary>
+    public const string Tag = "0.14.3";
 }
