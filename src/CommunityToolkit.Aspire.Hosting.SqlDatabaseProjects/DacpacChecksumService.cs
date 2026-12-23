@@ -15,7 +15,11 @@ internal class DacpacChecksumService : IDacpacChecksumService
 
         var dacpacChecksum = await GetChecksumAsync(dacpacPath);
 
-        using var connection = new SqlConnection(targetConnectionString);
+        // Don't pool this connection: when the database doesn't exist yet the open fails, and a failed open
+        // puts the pool in its blocking period, so opening the same connection string again a few seconds
+        // later, as SetChecksumAsync does after the deployment, would fail with the same error.
+        var probeConnectionString = new SqlConnectionStringBuilder(targetConnectionString) { Pooling = false }.ConnectionString;
+        using var connection = new SqlConnection(probeConnectionString);
 
         try
         {
