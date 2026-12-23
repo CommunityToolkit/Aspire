@@ -8,6 +8,6 @@ internal static class VLLMContainerImageTags
     /// <summary>vllm/vllm-openai</summary>
     public const string Image = "vllm/vllm-openai";
 
-    /// <summary>v0.33.0</summary>
-    public const string Tag = "v0.33.0";
+    /// <summary>v0.35.0</summary>
+    public const string Tag = "v0.35.0";
 }

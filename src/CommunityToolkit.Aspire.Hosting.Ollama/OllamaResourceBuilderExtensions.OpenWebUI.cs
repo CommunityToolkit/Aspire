@@ -9,7 +9,7 @@ namespace Aspire.Hosting;
 public static partial class OllamaResourceBuilderExtensions
 {
     /// <summary>
-    /// Adds an Open WebUI container to the application model for administering Ollama. This version of the package defaults to the main tag of the Open WebUI container image.
+    /// Adds an Open WebUI container to the application model for administering Ollama. The image tag defaults to the version pinned by this package.
     /// </summary>
     /// <example>
     /// Use in application host with an Ollama resource

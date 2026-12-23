@@ -6,5 +6,5 @@ internal static class PostaContainerImageTags
 
     public const string Image = "jkaninda/posta";
 
-    public const string Tag = "0.15.1";
+    public const string Tag = "0.23.0";
 }

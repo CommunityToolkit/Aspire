@@ -10,6 +10,7 @@
     <!-- Provides the MQTT client used by the broker readiness health check. -->
     <PackageReference Include="MQTTnet" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
