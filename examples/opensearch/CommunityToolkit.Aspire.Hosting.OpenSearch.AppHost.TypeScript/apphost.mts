@@ -19,7 +19,7 @@ const opensearchWithDefaults = await builder.addOpenSearch("search-defaults");
 await opensearchWithDefaults.withHostPort({ port: 19200 });
 
 // withDataVolume — fluent API on an OpenSearch builder
-await opensearch.withDataVolume({ name: "search-data" });
+await opensearch.withDataVolume({ name: "opensearch-example-data" });
 
 // withDataBindMount — bind mount on a second OpenSearch builder
 await opensearchWithDefaults.withDataBindMount(bindMountSource);
