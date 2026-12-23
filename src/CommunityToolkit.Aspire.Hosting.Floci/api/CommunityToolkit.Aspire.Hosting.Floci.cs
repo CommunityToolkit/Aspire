@@ -11,6 +11,9 @@ namespace Aspire.Hosting
     public static partial class FlociHostingExtension
     {
         [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.FlociAzureBlobSeedResource> AddBlobSeed(this ApplicationModel.IResourceBuilder<ApplicationModel.FlociAzureStorageResource> builder, string name, string source, string? containerName = null) { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.FlociAwsContainerResource> AddFlociAws(this IDistributedApplicationBuilder builder, string name, int? port = null, string defaultRegion = "us-east-1", string defaultAccountId = "000000000000") { throw null; }
 
         [AspireExport]
@@ -112,6 +115,18 @@ namespace Aspire.Hosting.ApplicationModel
     public partial class FlociAwsContainerResource : FlociContainerResource
     {
         public FlociAwsContainerResource(string name) : base(default!, default!) { }
+    }
+
+    [AspireExport(ExposeProperties = true)]
+    public partial class FlociAzureBlobSeedResource : Resource
+    {
+        public FlociAzureBlobSeedResource(string name, string containerName, string source, FlociAzureStorageResource parent) : base(default!) { }
+
+        public string ContainerName { get { throw null; } }
+
+        public FlociAzureStorageResource Parent { get { throw null; } }
+
+        public string Source { get { throw null; } }
     }
 
     [AspireExport(ExposeProperties = true)]
