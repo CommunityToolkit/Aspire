@@ -54,6 +54,7 @@ public static class VLLMResourceBuilderExtensions
     /// <remarks>
     /// For NVIDIA, this passes <c>--gpus all</c> (or <c>--device nvidia.com/gpu=all</c> when using Podman) to the container runtime.
     /// For AMD, this switches to the <c>vllm/vllm-openai-rocm</c> image and exposes <c>/dev/kfd</c> and <c>/dev/dri</c>.
+    /// The default NVIDIA image is built with CUDA 13.2 and the default AMD image with ROCm 10.1, so the host GPU driver must support those versions.
     /// </remarks>
     [AspireExport("withVLLMGPUSupport", MethodName = "withGPUSupport")]
     public static IResourceBuilder<VLLMResource> WithGPUSupport(this IResourceBuilder<VLLMResource> builder, VLLMGpuVendor vendor = VLLMGpuVendor.Nvidia)

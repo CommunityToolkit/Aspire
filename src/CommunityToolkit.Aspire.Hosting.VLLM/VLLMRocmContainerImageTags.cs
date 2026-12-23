@@ -9,6 +9,6 @@ internal static class VLLMRocmContainerImageTags
     /// <summary>vllm/vllm-openai-rocm</summary>
     public const string Image = "vllm/vllm-openai-rocm";
 
-    /// <summary>v0.33.0</summary>
-    public const string Tag = "v0.33.0";
+    /// <summary>v0.35.0</summary>
+    public const string Tag = "v0.35.0";
 }
