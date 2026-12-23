@@ -141,6 +141,36 @@ The endpoints use the emulator's IPv4 address (`127.0.0.1` for host processes) i
 
 In an AppHost that also publishes, add Aspire's `AddAzureStorage` resource in the publish branch and reference the Floci storage child in the run branch. Pointing an `AzureStorageResource` at Floci with a connection-string redirect instead leaves Aspire's Azure Storage health checks waiting for a connection string that is never provisioned, so those resources stay `Unhealthy`.
 
+To seed blobs from a local directory, call `AddBlobSeed()` / `addBlobSeed()` on the storage resource. The seed is a run-only child: it is excluded from the manifest and has no connection string. Reference the parent storage resource, and wait for the seed with `WaitForCompletion()` / `waitForCompletion()`. `WaitFor(storage)` still waits only until the emulator is ready.
+
+```csharp
+var azure = builder.AddFlociAzure("floci-az");
+var storage = azure.WithStorage();
+var seed = storage.AddBlobSeed("submission-documents", "Fixtures/Submissions");
+
+builder.AddProject<MyApi>("api")
+    .WithReference(storage)
+    .WaitFor(storage)
+    .WaitForCompletion(seed);
+```
+
+```typescript
+const azure = await builder.addFlociAzure('floci-az');
+const storage = await azure.withStorage();
+const seed = await storage.addBlobSeed('submission-documents', 'Fixtures/Submissions');
+
+await builder.addProject('api', '../MyApi/MyApi.csproj')
+    .withReference(storage)
+    .waitFor(storage)
+    .waitForCompletion(seed);
+```
+
+`name` is the Aspire resource name. The physical blob container name defaults to `name`. When `containerName` is omitted, `name` must itself be a valid lowercase container name. Pass `containerName` / `{ containerName }` when the container name should differ. The source path is resolved against the AppHost directory. In run mode the directory must exist; an empty directory still creates the container and finishes with no blobs. Files and directories whose names start with `.` are skipped. Nested paths become blob names with `/` separators.
+
+The seed starts after the Floci Azure emulator is ready. Automatic seeding creates the container and uploads blobs that are not already present. It starts again after each emulator restart. The default Floci Azure storage mode is memory, so a restart begins with an empty emulator and the next seed uploads the directory again. Use `WithDataBindMount()` when the emulator should keep blob data across restarts. In that case an automatic seed leaves an existing blob unchanged, including a blob that was edited after the first seed.
+
+The dashboard command **Reseed Blobs** uploads the directory again, replaces blobs with the same names, and leaves blobs that exist only in the container. A missing source directory, or a seed that cannot reach the emulator, marks the seed resource `FailedToStart` and writes the error to the resource log.
+
 For **Service Bus**, use `WithServiceBus()` / `withServiceBus()` to model the AMQP data plane as a child resource, then reference it with `WithReference()` / `withFlociAzureServiceBusReference()`:
 
 ```csharp

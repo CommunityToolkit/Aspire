@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Lifecycle;
 using CommunityToolkit.Aspire.Hosting.Floci;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Aspire.Hosting;
 
@@ -297,6 +298,100 @@ public static partial class FlociHostingExtension
     }
 
     /// <summary>
+    /// Adds a run-only child resource that seeds blobs from a local directory into a Floci Azure
+    /// Storage container.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="name"/> is the Aspire resource name. <paramref name="containerName"/> is the
+    /// physical blob container name and defaults to <paramref name="name"/>. The container name must
+    /// be 3 to 63 characters, use only lowercase ASCII letters, digits, or hyphens, start and end
+    /// with a letter or digit, and must not contain consecutive hyphens.
+    /// </para>
+    /// <para>
+    /// <paramref name="source"/> is resolved against the AppHost directory. In run mode the directory
+    /// must exist; an empty directory is allowed. Publish mode skips the local directory check so an
+    /// AppHost can be published without the seed files. The seed resource is excluded from the
+    /// manifest and does not expose a connection string. Reference the parent storage resource and
+    /// wait for this resource with <c>WaitForCompletion</c>. In run mode the seed starts after the
+    /// owning Floci Azure emulator becomes ready, uploads missing blobs, and starts again after each
+    /// emulator restart. The dashboard command <c>Reseed Blobs</c> creates missing blobs and replaces
+    /// same-named blobs without removing destination-only blobs.
+    /// </para>
+    /// </remarks>
+    /// <ats-summary>Adds a blob seed child resource to Floci Azure Storage</ats-summary>
+    /// <param name="builder">The Floci Azure Storage resource builder.</param>
+    /// <param name="name">The Aspire resource name.</param>
+    /// <param name="source">The source directory, resolved against the AppHost directory.</param>
+    /// <param name="containerName">
+    /// Optional physical blob container name. Defaults to <paramref name="name"/>.
+    /// </param>
+    /// <returns>A reference to the <see cref="IResourceBuilder{FlociAzureBlobSeedResource}"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="name"/> or <paramref name="source"/> is empty, or the container name is invalid.
+    /// </exception>
+    /// <exception cref="DistributedApplicationException">
+    /// The source directory does not exist in run mode.
+    /// </exception>
+    [AspireExport]
+    public static IResourceBuilder<FlociAzureBlobSeedResource> AddBlobSeed(
+        this IResourceBuilder<FlociAzureStorageResource> builder,
+        [ResourceName] string name,
+        string source,
+        string? containerName = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+
+        if (containerName is not null && string.IsNullOrWhiteSpace(containerName))
+        {
+            throw new ArgumentException("The blob container name cannot be empty or whitespace.", nameof(containerName));
+        }
+
+        string physicalContainerName = containerName ?? name;
+        ValidateBlobContainerName(
+            physicalContainerName,
+            containerName is null ? nameof(name) : nameof(containerName));
+
+        string resolvedSource = Path.GetFullPath(source, builder.ApplicationBuilder.AppHostDirectory);
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode && !Directory.Exists(resolvedSource))
+        {
+            throw new DistributedApplicationException(
+                $"The blob seed source directory '{source}' was not found at '{resolvedSource}'. Create the directory, or pass a path relative to the AppHost directory.");
+        }
+
+        FlociAzureBlobSeedResource seed = new(name, physicalContainerName, resolvedSource, builder.Resource);
+
+        IResourceBuilder<FlociAzureBlobSeedResource> seedBuilder = builder.ApplicationBuilder
+            .AddResource(seed)
+            .WithParentRelationship(builder)
+            .ExcludeFromManifest();
+
+        if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            builder.ApplicationBuilder.Services.TryAddSingleton<FlociBlobSeedRunner>();
+            builder.ApplicationBuilder.Services.TryAddEventingSubscriber<FlociBlobSeedLifecycle>();
+            seedBuilder.WithCommand(
+                name: "reseed-blobs",
+                displayName: "Reseed Blobs",
+                executeCommand: async context =>
+                {
+                    FlociBlobSeedRunner runner = context.Services.GetRequiredService<FlociBlobSeedRunner>();
+                    return await runner.ReseedAsync(seed, context.CancellationToken).ConfigureAwait(false);
+                },
+                commandOptions: new CommandOptions
+                {
+                    Description = "Upload the seed directory again, creating missing blobs and replacing blobs with the same names.",
+                    ConfirmationMessage = "Reseed blobs from the source directory? Blobs with the same names are replaced. Blobs that exist only in the container are kept."
+                });
+        }
+
+        return seedBuilder;
+    }
+
+    /// <summary>
     /// Mounts the Docker socket into the Floci Azure container so that Azure Functions and other
     /// container-backed services can launch sibling containers.
     /// Also sets <c>FLOCI_AZ_DOCKER_DOCKER_HOST</c> to <c>unix:///var/run/docker.sock</c> (the
@@ -361,4 +456,52 @@ public static partial class FlociHostingExtension
         AddOrConfigureFlociUI(builder, configureContainer, containerName);
         return builder;
     }
+
+    /// <summary>
+    /// Validates an Azure blob container name independently of the Aspire resource name.
+    /// </summary>
+    /// <param name="containerName">The physical container name.</param>
+    /// <param name="parameterName">The argument name to report when validation fails.</param>
+    internal static void ValidateBlobContainerName(string containerName, string parameterName)
+    {
+        if (containerName.Length is < 3 or > 63)
+        {
+            throw new ArgumentException(
+                $"The blob container name '{containerName}' must be 3 to 63 characters.",
+                parameterName);
+        }
+
+        if (!IsAsciiLetterOrDigit(containerName[0]) || !IsAsciiLetterOrDigit(containerName[^1]))
+        {
+            throw new ArgumentException(
+                $"The blob container name '{containerName}' must start and end with a lowercase ASCII letter or digit.",
+                parameterName);
+        }
+
+        for (int i = 0; i < containerName.Length; i++)
+        {
+            char current = containerName[i];
+            if (current == '-')
+            {
+                if (i > 0 && containerName[i - 1] == '-')
+                {
+                    throw new ArgumentException(
+                        $"The blob container name '{containerName}' cannot contain consecutive hyphens.",
+                        parameterName);
+                }
+
+                continue;
+            }
+
+            if (!IsAsciiLetterOrDigit(current))
+            {
+                throw new ArgumentException(
+                    $"The blob container name '{containerName}' can contain only lowercase ASCII letters, digits, and hyphens.",
+                    parameterName);
+            }
+        }
+    }
+
+    private static bool IsAsciiLetterOrDigit(char value) =>
+        value is >= 'a' and <= 'z' or >= '0' and <= '9';
 }
