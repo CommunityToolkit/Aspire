@@ -5,6 +5,7 @@ using CommunityToolkit.Aspire.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.SqlServer.Dac;
 
@@ -280,6 +281,38 @@ public class FunctionalTests(ITestOutputHelper testOutputHelper, SqlServerContai
         await pendingStart;
 
         await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task VerifyChecksumIsRegisteredRightAfterTheDatabaseIsCreated()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+        var dacpacPath = ((IResourceWithDacpac)builder.AddSqlProject<TestProject>("artifact").Resource).GetDacpacPath();
+        var databaseName = $"Checksum_{Guid.NewGuid():N}";
+        var connectionString = new SqlConnectionStringBuilder(sqlServerContainerFixture.GetConnectionString())
+        {
+            InitialCatalog = databaseName
+        }.ConnectionString;
+        var checksumService = new DacpacChecksumService();
+
+        // The database doesn't exist yet, so the check can't open a connection to it.
+        var checksum = await checksumService.CheckIfDeployedAsync(dacpacPath, "identity", connectionString, NullLogger.Instance, cancellationToken);
+        Assert.NotNull(checksum);
+
+        using (var masterConnection = new SqlConnection(new SqlConnectionStringBuilder(connectionString) { InitialCatalog = "master" }.ConnectionString))
+        {
+            await masterConnection.OpenAsync(cancellationToken);
+            using var command = masterConnection.CreateCommand();
+            command.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // Registering the checksum right after the database is created, as a deployment does, must not fail
+        // because of the failed check above.
+        await checksumService.SetChecksumAsync(dacpacPath, "identity", connectionString, checksum, NullLogger.Instance, cancellationToken);
+
+        Assert.Null(await checksumService.CheckIfDeployedAsync(dacpacPath, "identity", connectionString, NullLogger.Instance, cancellationToken));
     }
 
     private sealed class CountingDacpacDeployer : IDacpacDeployer

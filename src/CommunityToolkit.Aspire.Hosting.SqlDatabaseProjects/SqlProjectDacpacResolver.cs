@@ -260,6 +260,7 @@ internal sealed class SqlProjectDacpacResolver(IHostEnvironment hostEnvironment)
         };
         processStartInfo.ArgumentList.Add("build");
         processStartInfo.ArgumentList.Add(projectPath);
+        processStartInfo.ArgumentList.Add("-nodeReuse:false");
         processStartInfo.ArgumentList.Add("--configuration");
         processStartInfo.ArgumentList.Add(configuration);
 
