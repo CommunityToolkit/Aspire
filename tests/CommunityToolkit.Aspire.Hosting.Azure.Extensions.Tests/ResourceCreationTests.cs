@@ -1,4 +1,5 @@
 using Aspire.Hosting;
+using Aspire.Hosting.Azure;
 using CommunityToolkit.Aspire.Testing;
 
 namespace CommunityToolkit.Aspire.Hosting.Azure.Extensions.Tests;
@@ -153,5 +154,51 @@ public class ResourceCreationTests
         Assert.Equal(AzureStorageExplorerContainerImageTags.Tag, image.Tag);
         Assert.Equal("docker.io", image.Registry);
         Assert.Equal("sebagomez/azurestorageexplorer", image.Image);
+    }
+
+    [Fact]
+    public async Task WithAzureStorageExplorerOnTablesIncludesBlobEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+        storage.AddTables("tables").WithAzureStorageExplorer();
+
+        using var app = builder.Build();
+
+        var connectionString = await GetExplorerConnectionStringAsync(app, storage.Resource);
+
+        Assert.Equal("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;TableEndpoint=http://storage.dev.internal:10002/devstoreaccount1;BlobEndpoint=http://storage.dev.internal:10000/devstoreaccount1;", connectionString);
+    }
+
+    [Fact]
+    public async Task WithAzureStorageExplorerOnQueuesIncludesBlobEndpoint()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+        storage.AddQueues("queues").WithAzureStorageExplorer();
+
+        using var app = builder.Build();
+
+        var connectionString = await GetExplorerConnectionStringAsync(app, storage.Resource);
+
+        Assert.Equal("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://storage.dev.internal:10001/devstoreaccount1;BlobEndpoint=http://storage.dev.internal:10000/devstoreaccount1;", connectionString);
+    }
+
+    private static async Task<string> GetExplorerConnectionStringAsync(DistributedApplication app, AzureStorageResource storage)
+    {
+        foreach (var (name, port) in new[] { ("blob", 10000), ("queue", 10001), ("table", 10002) })
+        {
+            var endpoint = storage.GetEndpoint(name).EndpointAnnotation;
+            var allocatedEndpoint = new AllocatedEndpoint(endpoint, "storage.dev.internal", port, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+            endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork, allocatedEndpoint);
+        }
+
+        var appModel = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var explorer = Assert.Single(appModel.Resources.OfType<AzureStorageExplorerResource>());
+        var envs = await explorer.GetEnvironmentVariablesAsync();
+
+        return envs["AZURE_STORAGE_CONNECTIONSTRING"];
     }
 }
