@@ -12,6 +12,6 @@ internal static class FlareAlertWorkerContainerImageTags
     /// <summary>apardev/flare-alert-worker</summary>
     public const string Image = "apardev/flare-alert-worker";
 
-    /// <summary>0.6</summary>
-    public const string Tag = "0.6";
+    /// <summary>0.7</summary>
+    public const string Tag = "0.7";
 }
