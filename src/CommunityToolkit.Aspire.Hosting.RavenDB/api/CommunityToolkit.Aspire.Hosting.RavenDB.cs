@@ -37,6 +37,11 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> WithLogVolume(this ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> builder, string? name = null, bool isReadOnly = false) { throw null; }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("CTASPIRERAVENDB001")]
+        [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+        [AspireExportIgnore(Reason = "Deployment packages call it; AppHosts call their own publish methods, such as PublishAsRavenDBCloud.")]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> WithPublishStrategy(this ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> builder, ApplicationModel.RavenDBPublishStrategy strategy) { throw null; }
+
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> WithTcpHostPort(this ApplicationModel.IResourceBuilder<ApplicationModel.RavenDBServerResource> builder, int? port) { throw null; }
     }
@@ -58,6 +63,11 @@ namespace Aspire.Hosting.ApplicationModel
         System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, ReferenceExpression>> IResourceWithConnectionString.GetConnectionProperties() { throw null; }
     }
 
+    [System.Diagnostics.CodeAnalysis.Experimental("CTASPIRERAVENDB001")]
+    public sealed partial record RavenDBPublishStrategy(string Name, ReferenceExpression Url)
+    {
+    }
+
     [AspireExport(ExposeProperties = true)]
     public partial class RavenDBServerResource : ContainerResource, IResourceWithConnectionString, IResource, IExpressionValue, IValueProvider, IManifestExpressionProvider, IValueWithReferences
     {
@@ -67,11 +77,19 @@ namespace Aspire.Hosting.ApplicationModel
 
         public System.Collections.Generic.IReadOnlyDictionary<string, string> Databases { get { throw null; } }
 
+        [System.Diagnostics.CodeAnalysis.Experimental("CTASPIRERAVENDB001")]
+        [AspireExportIgnore(Reason = "For deployment packages, not AppHosts.")]
+        public System.Collections.Generic.IReadOnlyCollection<string> DatabasesToCreate { get { throw null; } }
+
         public EndpointReferenceExpression Host { get { throw null; } }
 
         public EndpointReferenceExpression Port { get { throw null; } }
 
         public EndpointReference PrimaryEndpoint { get { throw null; } }
+
+        [System.Diagnostics.CodeAnalysis.Experimental("CTASPIRERAVENDB001")]
+        [AspireExportIgnore(Reason = "For deployment packages, not AppHosts.")]
+        public RavenDBPublishStrategy? PublishStrategy { get { throw null; } }
 
         public EndpointReference TcpEndpoint { get { throw null; } }
 
