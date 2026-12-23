@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../examples/keycloak-postgres/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL.AppHost/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL.AppHost.csproj" />
+    <ProjectReference Include="../../src/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL/CommunityToolkit.Aspire.Hosting.Keycloak.Azure.PostgreSQL.csproj" />
+    <ProjectReference Include="../CommunityToolkit.Aspire.Testing/CommunityToolkit.Aspire.Testing.csproj" />
+  </ItemGroup>
+</Project>

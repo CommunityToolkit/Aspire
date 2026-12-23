@@ -12,6 +12,7 @@
     <PackageVersion Include="Aspire.Hosting.Kubernetes" Version="$(AspireVersion)" />
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="$(AspireVersion)" />
     <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="$(AspireVersion)" />
+    <PackageVersion Include="Aspire.Hosting.Azure.PostgreSQL" Version="$(AspireVersion)" />
     <PackageVersion Include="Aspire.Hosting.Azure.Redis" Version="$(AspireVersion)" />
     <!-- Aspire.Hosting.Elasticsearch does not ship a 17.0 package; retain its last stable package. -->
     <PackageVersion Include="Aspire.Hosting.Elasticsearch" Version="13.3.0" />
