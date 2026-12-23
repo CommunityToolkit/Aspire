@@ -372,55 +372,6 @@ public static partial class FlareBuilderExtensions
     }
 
     /// <summary>
-    /// Replaces the image of one or more Flare containers, for example with a build of your own. The images keep
-    /// the shared tag (see <see cref="WithFlareImageTag"/>) and registry (see <see cref="WithFlareImageRegistry"/>).
-    /// </summary>
-    /// <param name="builder">The Flare resource builder.</param>
-    /// <param name="ingest">The image of the ingest service, or <see langword="null"/> to leave it unchanged.</param>
-    /// <param name="api">The image of the query API, or <see langword="null"/> to leave it unchanged.</param>
-    /// <param name="alertWorker">The image of the alert worker, or <see langword="null"/> to leave it unchanged.</param>
-    /// <param name="dashboard">The image of the dashboard, or <see langword="null"/> to leave it unchanged.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{T}"/>.</returns>
-    /// <remarks>
-    /// Pass image names without a tag or registry, for example <c>myorg/flare-api</c>.
-    /// </remarks>
-    [AspireExport]
-    public static IResourceBuilder<FlareResource> WithFlareImages(
-        this IResourceBuilder<FlareResource> builder,
-        string? ingest = null,
-        string? api = null,
-        string? alertWorker = null,
-        string? dashboard = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        var resource = builder.Resource;
-        var applicationBuilder = builder.ApplicationBuilder;
-
-        ReplaceImage(builder, ingest, nameof(ingest));
-        ReplaceImage(applicationBuilder.CreateResourceBuilder(resource.Api), api, nameof(api));
-        ReplaceImage(applicationBuilder.CreateResourceBuilder(resource.AlertWorker), alertWorker, nameof(alertWorker));
-        ReplaceImage(applicationBuilder.CreateResourceBuilder(resource.Dashboard), dashboard, nameof(dashboard));
-
-        return builder;
-    }
-
-    private static void ReplaceImage<T>(IResourceBuilder<T> container, string? image, string paramName)
-        where T : ContainerResource
-    {
-        if (image is null)
-        {
-            return;
-        }
-
-        ArgumentException.ThrowIfNullOrEmpty(image, paramName);
-
-        // Keep the tag set so far, so WithFlareImageTag works whichever order the calls come in.
-        var current = container.Resource.Annotations.OfType<ContainerImageAnnotation>().Last();
-        container.WithImage(image, current.Tag);
-    }
-
-    /// <summary>
     /// Adds an S3-compatible bucket to Flare's ClickHouse server as a cold storage tier, so retention can move
     /// older telemetry out of ClickHouse's local disk. Works with any S3-compatible store, such as RustFS,
     /// MinIO or Amazon S3.

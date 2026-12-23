@@ -95,7 +95,13 @@ The ClickHouse disk configuration is added with `WithContainerFiles`, which the 
 | `WithPublicUrls(apiUrl, dashboardUrl)` | Set the URLs a browser uses once the stack is published and no longer reachable on localhost. `dashboardUrl` is also the API's allowed CORS origin. |
 | `WithFlareImageTag(tag)` | Change the image tag of all four containers. |
 | `WithFlareImageRegistry(registry)` | Pull all four images from another registry, such as a private mirror. |
-| `WithFlareImages(ingest, api, alertWorker, dashboard)` | Replace the image of any of the four containers, for example with your own build. The images keep the shared tag and registry. |
+
+To replace one image, for example with your own build, use Aspire's image methods on that resource. The other Flare resources are reachable from the `flare` resource:
+
+```csharp
+builder.CreateResourceBuilder(flare.Resource.Api)
+       .WithImage("myorg/flare-api", "0.7");
+```
 
 ## Connection Properties
 
