@@ -71,6 +71,8 @@ If no port is specified, the default port 8016 will be used.
 
 ### Flag Configuration Format
 
+Starting with flagd v0.18.0, fractional targeting can assign the same context to a different bucket than older versions. If you use fractional rollouts, review assignment changes and upgrade all flagd components together to keep assignments consistent across runtimes. See the [flagd v0.18.0 release notes](https://github.com/open-feature/flagd/releases/tag/flagd/v0.18.0).
+
 flagd uses JSON files for flag definitions. Please refer to the official documentation for more information. You can create
 a folder named `flags` in your project root and place your `flagd.json` file inside it. It is mandatory for the flag configuration
 file to be called `flagd.json`.
