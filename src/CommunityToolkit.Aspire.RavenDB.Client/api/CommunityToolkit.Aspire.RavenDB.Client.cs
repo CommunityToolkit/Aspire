@@ -12,6 +12,8 @@ namespace CommunityToolkit.Aspire.RavenDB.Client
     {
         public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate { get { throw null; } set { } }
 
+        public string? CertificateBase64 { get { throw null; } set { } }
+
         public string? CertificatePassword { get { throw null; } set { } }
 
         public string? CertificatePath { get { throw null; } set { } }
