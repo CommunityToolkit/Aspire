@@ -4,7 +4,7 @@
     "language": "go"
   },
   "sdk": {
-    "version": "17.0.0"
+    "version": "17.0.2"
   },
   "packages": {
     "CommunityToolkit.Aspire.Hosting.Traefik": "../../../src/CommunityToolkit.Aspire.Hosting.Traefik/CommunityToolkit.Aspire.Hosting.Traefik.csproj"
