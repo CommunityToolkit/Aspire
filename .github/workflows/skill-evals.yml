@@ -23,6 +23,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  VALLY_VERSION: '0.23.0'
+  VALLY_TELEMETRY_OPTOUT: '1'
+
 jobs:
   lint:
     # Native lint can load executable plugins, so treat it like the live run.
@@ -36,13 +40,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: github/evals-action@3c551330898c1467b8ddf9ef7c7f6e6c6af489d6
+      - uses: github/evals-action@0b999ff435d55a39d08c03f548f70e69a996d279 # v0.2.8
         env:
-          VALLY_TELEMETRY_OPTOUT: '1'
+          VALLY_TELEMETRY_OPTOUT: ${{ env.VALLY_TELEMETRY_OPTOUT }}
         with:
           command: lint
           working-directory: .
-          vally-version: '0.21.0'
+          vally-version: ${{ env.VALLY_VERSION }}
 
   run:
     needs: lint
@@ -55,13 +59,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: github/evals-action@3c551330898c1467b8ddf9ef7c7f6e6c6af489d6
+      - uses: github/evals-action@0b999ff435d55a39d08c03f548f70e69a996d279 # v0.2.8
         env:
-          VALLY_TELEMETRY_OPTOUT: '1'
+          VALLY_TELEMETRY_OPTOUT: ${{ env.VALLY_TELEMETRY_OPTOUT }}
         with:
           command: run
           working-directory: .
-          vally-version: '0.21.0'
+          vally-version: ${{ env.VALLY_VERSION }}
           suite: smoke
           copilot-token: ${{ github.token }}
           workers: 1
