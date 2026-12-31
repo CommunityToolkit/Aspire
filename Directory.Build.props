@@ -47,7 +47,7 @@
   <!-- Versioning -->
   <PropertyGroup>
     <ToolkitMinorVersion>0</ToolkitMinorVersion>
-    <ToolkitPatchVersion>2</ToolkitPatchVersion>
+    <ToolkitPatchVersion>3</ToolkitPatchVersion>
     <ToolkitPreviewVersion>preview.1</ToolkitPreviewVersion>
 
     <VersionPrefix>$(AspireMajorVersion).$(ToolkitMinorVersion).$(ToolkitPatchVersion)</VersionPrefix>
