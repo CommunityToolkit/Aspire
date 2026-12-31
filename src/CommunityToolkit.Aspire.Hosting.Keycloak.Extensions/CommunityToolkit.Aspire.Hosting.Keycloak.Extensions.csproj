@@ -14,4 +14,8 @@
       <PackageReference Include="YamlDotNet" />
     </ItemGroup>
 
+    <ItemGroup>
+      <Compile Include="$(SharedDir)/Keycloak/KeycloakPostgresConfiguration.cs" Link="KeycloakPostgresConfiguration.cs" />
+    </ItemGroup>
+
 </Project>
