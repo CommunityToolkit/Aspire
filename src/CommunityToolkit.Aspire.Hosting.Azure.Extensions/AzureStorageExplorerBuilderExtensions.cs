@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Publishing;
 
 namespace Aspire.Hosting;
@@ -86,8 +87,13 @@ public static class AzureStorageExplorerBuilderExtensions
             .WaitFor(resourceBuilder)
             .WithEnvironment(e =>
             {
+                var connectionString = new ConnectionStringReference(resourceBuilder.Resource, optional: false);
+
+                // The explorer always lists blob containers on sign-in, so tables and queues also need the emulator's blob endpoint.
                 e.EnvironmentVariables["AZURE_STORAGE_CONNECTIONSTRING"] =
-                    new ConnectionStringReference(resourceBuilder.Resource, optional: false);
+                    resourceBuilder.Resource is (AzureTableStorageResource or AzureQueueStorageResource) and IResourceWithParent<AzureStorageResource> { Parent: { IsEmulator: true } storage }
+                        ? ReferenceExpression.Create($"{connectionString}BlobEndpoint={storage.BlobUriExpression}/devstoreaccount1;")
+                        : connectionString;
             });
     }
 }
