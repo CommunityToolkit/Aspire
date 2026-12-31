@@ -12,6 +12,6 @@ internal static class FlareIngestContainerImageTags
     /// <summary>apardev/flare-ingest</summary>
     public const string Image = "apardev/flare-ingest";
 
-    /// <summary>0.6</summary>
-    public const string Tag = "0.6";
+    /// <summary>0.7</summary>
+    public const string Tag = "0.7";
 }

@@ -12,6 +12,6 @@ internal static class FlareApiContainerImageTags
     /// <summary>apardev/flare-api</summary>
     public const string Image = "apardev/flare-api";
 
-    /// <summary>0.6</summary>
-    public const string Tag = "0.6";
+    /// <summary>0.7</summary>
+    public const string Tag = "0.7";
 }
