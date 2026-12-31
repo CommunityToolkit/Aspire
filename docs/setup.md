@@ -14,18 +14,18 @@ If an AppHost endpoint is not reachable from the host machine, use VS Code's [po
 
 If you prefer not to use `devcontainer`, you can manually set up your development environment by installing the following tools:
 
--   [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) and [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) SDKs
--   [Node.js LTS](https://nodejs.org/en/)
-    -   [Yarn 2](https://yarnpkg.com/getting-started/install)
-    -   [pnpm](https://pnpm.io/)
--   [Bun](https://bun.sh)
--   [Deno 2](https://deno.land/)
--   [Go 1.26 or later](https://go.dev/dl/) (required for Go AppHosts)
--   [Python 3](https://www.python.org/downloads/)
-    -   [Uvicorn](https://www.uvicorn.org/)
--   [Rust](https://www.rust-lang.org/tools/install)
--   [Docker](https://docs.docker.com/get-docker/)
-    -   Podman is also supported, but Docker is recommended for consistency.
+- [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) and [.NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) SDKs
+- [Node.js LTS](https://nodejs.org/en/)
+    - [Yarn 2](https://yarnpkg.com/getting-started/install)
+    - [pnpm](https://pnpm.io/)
+- [Bun](https://bun.sh)
+- [Deno 2](https://deno.land/)
+- [Go 1.26 or later](https://go.dev/dl/) (required for Go AppHosts)
+- [Python 3](https://www.python.org/downloads/)
+    - [Uvicorn](https://www.uvicorn.org/)
+- [Rust](https://www.rust-lang.org/tools/install)
+- [Docker](https://docs.docker.com/get-docker/)
+    - Podman is also supported, but Docker is recommended for consistency.
 
 And of course, an editor such as Visual Studio, JetBrains Rider or emacs.
 
@@ -35,12 +35,12 @@ Toolkit packages target both `net10.0` and `net11.0`; tests and examples use the
 
 ### Aspire version
 
-The repository targets the stable Aspire **17.0.0** release. `nuget.config` maps `Aspire.*` packages to NuGet.org. Elasticsearch and ClickHouse remain on their last stable packages because neither publishes an Aspire 17.0 package.
+The repository targets the stable Aspire **17.0.2** release. `nuget.config` maps `Aspire.*` packages to NuGet.org. Elasticsearch and ClickHouse remain on their last stable packages because neither publishes an Aspire 17.0 package.
 
 `Directory.Build.props` pins hosting and testing packages (including the C# AppHost packages through `Directory.Packages.props`), and example `aspire.config.json` files pin the polyglot SDK. Keep these versions aligned when upgrading. Keycloak hosting/authentication, Foundry hosting, and Rust hosting still ship as preview packages; `AspirePreviewSuffix` pins their release-aligned `-preview.1.26567.5` suffix. Kubernetes hosting now uses the stable version without that suffix.
 
 The C# AppHosts use `Microsoft.NET.Sdk` and explicitly reference `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`. Use `AddDotnetProject` to register .NET services; the TypeScript equivalents use `addDotnetProject`. Where an example still reads generated `Projects.*` metadata, its project reference is explicitly marked as an Aspire project resource.
 
-Install the matching CLI with `aspire.dev`'s installer and its explicit version option (`-Version 17.0.0` on Windows or `--version 17.0.0` on Linux/macOS), rather than selecting a moving daily channel. See the [Aspire CLI installation guide](https://aspire.dev/get-started/install-cli/) for installer instructions. CI installs `Aspire.Cli` from NuGet.org using the central `AspireVersion`.
+Install the matching CLI with `aspire.dev`'s installer and its explicit version option (`-Version 17.0.2` on Windows or `--version 17.0.2` on Linux/macOS), rather than selecting a moving daily channel. See the [Aspire CLI installation guide](https://aspire.dev/get-started/install-cli/) for installer instructions. CI installs `Aspire.Cli` from NuGet.org using the central `AspireVersion`.
 
 Go AppHosts are a preview feature. In a Go AppHost directory, run `aspire restore` to generate the SDK in `.aspire/modules`, then `go test ./...` to check compilation. Run the application with `aspire run`, rather than `go run`, so the CLI starts the AppHost server.

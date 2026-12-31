@@ -2,7 +2,7 @@
 
 These limitations were observed with Aspire SDK
 `17.1.0-preview.1.26559.8`. The Keycloak failure was also confirmed with
-`17.0.0-preview.1.26555.11`. The repository now pins stable `17.0.0`; the
+`17.0.0-preview.1.26555.11`. The repository now pins stable `17.0.2`; the
 cases below have not yet been revalidated against that release. The previously
 reported ActiveMQ, Flare, and Zitadel publish-model failures no longer reproduce
 with stable `17.0.0`.
@@ -12,8 +12,8 @@ with stable `17.0.0`.
   the two parameter resources compiles, but the generated `serializeValue`
   does not recognize those pointers as resource handles. During AppHost model
   construction, `addRustFs` fails with `INVALID_ARGUMENT`: `Parameter type
-  'IResourceBuilder\`1' must have [AspireDto] attribute to be deserialized from
-  JSON` for `accessKey`. The TypeScript example explicitly supplies both
+'IResourceBuilder\`1' must have [AspireDto] attribute to be deserialized from
+  JSON`for`accessKey`. The TypeScript example explicitly supplies both
   credentials, so omitting them would not preserve its resource graph.
 - **Umami:** `AddUmamiOptions.Secret` is likewise a `*aspire.ParameterResource`.
   Passing the address of the explicitly configured `umami-secret` compiles,

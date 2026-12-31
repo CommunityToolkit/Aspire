@@ -13,9 +13,9 @@
     <Nullable>enable</Nullable>
 
     <AspireMajorVersion>17</AspireMajorVersion>
-    <AspireVersion>$(AspireMajorVersion).0.0</AspireVersion>
+    <AspireVersion>$(AspireMajorVersion).0.2</AspireVersion>
     <AspireUseCliBundle>true</AspireUseCliBundle>
-    <AspirePreviewSuffix>-preview.1.26567.5</AspirePreviewSuffix>
+    <AspirePreviewSuffix>-preview.1.26615.6</AspirePreviewSuffix>
     <AspNetCoreVersion>9.0.0</AspNetCoreVersion>
     <DotNetExtensionsVersion>10.0.15</DotNetExtensionsVersion>
     <DotNetExtensionsVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.0</DotNetExtensionsVersion>
@@ -47,7 +47,7 @@
   <!-- Versioning -->
   <PropertyGroup>
     <ToolkitMinorVersion>0</ToolkitMinorVersion>
-    <ToolkitPatchVersion>1</ToolkitPatchVersion>
+    <ToolkitPatchVersion>2</ToolkitPatchVersion>
     <ToolkitPreviewVersion>preview.1</ToolkitPreviewVersion>
 
     <VersionPrefix>$(AspireMajorVersion).$(ToolkitMinorVersion).$(ToolkitPatchVersion)</VersionPrefix>

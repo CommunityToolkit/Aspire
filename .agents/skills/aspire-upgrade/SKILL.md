@@ -45,7 +45,7 @@ C# AppHosts use `Microsoft.NET.Sdk`. Verify that `Aspire.Hosting.AppHost` and `A
 
 Search the entire repository for all `aspire.config.json` files (typically under `examples/` in directories ending with `.AppHost.TypeScript`). Each file has an `sdk.version` field that must be updated to the new version.
 
-The `sdk.version` value should be the full version string (e.g., `17.0.0-preview.1.26528.13`).
+The `sdk.version` value should be the full version string (e.g., `17.0.2-preview.1.26615.6`).
 
 Use a command like `find . -name "aspire.config.json"` to locate all files, then update the `"version"` value inside the `"sdk"` object in each one.
 

@@ -4,7 +4,7 @@
     "language": "typescript/nodejs"
   },
   "sdk": {
-    "version": "17.0.0"
+    "version": "17.0.2"
   },
   "profiles": {
     "https": {
@@ -16,8 +16,8 @@
     }
   },
   "packages": {
-    "Aspire.Hosting.Docker": "17.0.0",
-    "Aspire.Hosting.Dotnet": "17.0.0",
+    "Aspire.Hosting.Docker": "17.0.2",
+    "Aspire.Hosting.Dotnet": "17.0.2",
     "CommunityToolkit.Aspire.Hosting.RavenDB": "../../../src/CommunityToolkit.Aspire.Hosting.RavenDB/CommunityToolkit.Aspire.Hosting.RavenDB.csproj",
     "CommunityToolkit.Aspire.Hosting.RavenDB.Cloud": "../../../src/CommunityToolkit.Aspire.Hosting.RavenDB.Cloud/CommunityToolkit.Aspire.Hosting.RavenDB.Cloud.csproj"
   }

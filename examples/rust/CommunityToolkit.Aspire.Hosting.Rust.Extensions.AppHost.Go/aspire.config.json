@@ -4,10 +4,10 @@
     "language": "go"
   },
   "sdk": {
-    "version": "17.0.0"
+    "version": "17.0.2"
   },
   "packages": {
-    "Aspire.Hosting.Rust": "17.0.0-preview.1.26567.5",
+    "Aspire.Hosting.Rust": "17.0.2-preview.1.26567.5",
     "CommunityToolkit.Aspire.Hosting.Rust.Extensions": "../../../src/CommunityToolkit.Aspire.Hosting.Rust.Extensions/CommunityToolkit.Aspire.Hosting.Rust.Extensions.csproj"
   }
 }
