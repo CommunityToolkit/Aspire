@@ -8,6 +8,31 @@
 //------------------------------------------------------------------------------
 namespace Aspire.Hosting
 {
+    [AspireDto]
+    public sealed partial record DacpacPipelineOptions()
+    {
+        public string? BuildConfiguration { get { throw null; } init { } }
+
+        public bool? IncludeInDeploy { get { throw null; } init { } }
+
+        public bool? IncludeInPublish { get { throw null; } init { } }
+
+        public string? OutputDirectory { get { throw null; } init { } }
+
+        public DacpacSource? Source { get { throw null; } init { } }
+
+        public string? SqlPackageVersion { get { throw null; } init { } }
+
+        public string? TargetConnectionStringParameterName { get { throw null; } init { } }
+    }
+
+    public enum DacpacSource
+    {
+        Build = 0,
+        File = 1,
+        Existing = 2
+    }
+
     public partial interface IPackageMetadata : ApplicationModel.IResourceAnnotation
     {
         string PackageId { get; }
@@ -76,6 +101,18 @@ namespace Aspire.Hosting
 
         [AspireExportIgnore(Reason = "Polyglot app hosts cannot create SQL package resources that require IPackageMetadata types.")]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlPackageResource<TPackage>> WithSkipWhenDeployed<TPackage>(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlPackageResource<TPackage>> builder)
+            where TPackage : IPackageMetadata { throw null; }
+    }
+
+    public static partial class SqlProjectPipelineExtensions
+    {
+        [AspireExport]
+        [System.Diagnostics.CodeAnalysis.Experimental("CTASPIREPIPELINES001", UrlFormat = "https://aka.ms/communitytoolkit/aspire/diagnostics#{0}")]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlProjectResource> WithPipelineOptions(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlProjectResource> builder, DacpacPipelineOptions? options = null) { throw null; }
+
+        [AspireExportIgnore(Reason = "The generic package metadata type is not available in polyglot app hosts.")]
+        [System.Diagnostics.CodeAnalysis.Experimental("CTASPIREPIPELINES001", UrlFormat = "https://aka.ms/communitytoolkit/aspire/diagnostics#{0}")]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.SqlPackageResource<TPackage>> WithPipelineOptions<TPackage>(this ApplicationModel.IResourceBuilder<ApplicationModel.SqlPackageResource<TPackage>> builder, DacpacPipelineOptions? options = null)
             where TPackage : IPackageMetadata { throw null; }
     }
 }

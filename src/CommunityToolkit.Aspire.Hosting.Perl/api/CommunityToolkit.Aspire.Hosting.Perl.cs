@@ -11,6 +11,9 @@ namespace Aspire.Hosting
     public static partial class PerlAppResourceBuilderExtensions
     {
         [AspireExport]
+        public static ApplicationModel.IResourceBuilder<ApplicationModel.PerlAppResource> AddMojoliciousApp(this IDistributedApplicationBuilder builder, string resourceName, string appDirectory, string scriptName) { throw null; }
+
+        [AspireExport]
         public static ApplicationModel.IResourceBuilder<ApplicationModel.PerlAppResource> AddPerlApi(this IDistributedApplicationBuilder builder, string resourceName, string appDirectory, string scriptName) { throw null; }
 
         [AspireExport]
@@ -29,6 +32,10 @@ namespace Aspire.Hosting
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithCpanMinus<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder)
             where TResource : ApplicationModel.PerlAppResource { throw null; }
+
+        [AspireExport]
+        public static ApplicationModel.IResourceBuilder<T> WithEntrypoint<T>(this ApplicationModel.IResourceBuilder<T> builder, CommunityToolkit.Aspire.Hosting.Perl.EntrypointType entrypointType, string entrypoint)
+            where T : ApplicationModel.PerlAppResource { throw null; }
 
         [AspireExport]
         public static ApplicationModel.IResourceBuilder<TResource> WithLocalLib<TResource>(this ApplicationModel.IResourceBuilder<TResource> builder, string path = "local")
