@@ -1,7 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using CommunityToolkit.Aspire.Hosting.SqlDatabaseProjects;
-using Microsoft.Build.Locator;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.SqlServer.Dac;
@@ -15,18 +14,6 @@ namespace Aspire.Hosting;
 /// </summary>
 public static class SqlProjectBuilderExtensions
 {
-    /// <summary>
-    /// Static constructor to ensure that MSBuild assemblies are properly loaded.
-    /// </summary>
-    static SqlProjectBuilderExtensions()
-    {
-        if (!MSBuildLocator.IsRegistered)
-        {
-            MSBuildLocator.AllowQueryAllDotnetLocations = true;
-            MSBuildLocator.RegisterDefaults();
-        }
-    }
-
     /// <summary>
     /// Adds a SQL Server Database Project resource to the application based on a referenced MSBuild.Sdk.SqlProj project.
     /// </summary>

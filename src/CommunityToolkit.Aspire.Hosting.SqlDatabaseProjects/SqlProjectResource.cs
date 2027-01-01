@@ -1,7 +1,9 @@
 using CommunityToolkit.Aspire.Hosting.SqlDatabaseProjects;
 using Microsoft.Build.Evaluation;
+using Microsoft.Build.Locator;
 using Microsoft.SqlServer.Dac;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Aspire.Hosting.ApplicationModel;
 
@@ -31,34 +33,18 @@ public sealed class SqlProjectResource(string name) : Resource(name), IResourceW
     /// </summary>
     public bool SkipWhenDeployed => this.HasAnnotationOfType<DacpacSkipWhenDeployedAnnotation>();
 
+    private static readonly Lock s_msbuildLock = new();
+
     string IResourceWithDacpac.GetDacpacPath()
     {
         if (this.TryGetLastAnnotation<IProjectMetadata>(out var projectMetadata))
         {
-            var projectPath = projectMetadata.ProjectPath;
-            using var projectCollection = new ProjectCollection();
+            string? configuration = this.TryGetLastAnnotation<SqlProjectBuildAnnotation>(out var buildAnnotation)
+                ? buildAnnotation.Configuration
+                : projectMetadata.GetType().Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
 
-            if (this.TryGetLastAnnotation<SqlProjectBuildAnnotation>(out var buildAnnotation))
-            {
-                projectCollection.SetGlobalProperty("Configuration", buildAnnotation.Configuration);
-            }
-            else
-            {
-                var attr = projectMetadata.GetType().Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>();
-                if (attr is not null)
-                    projectCollection.SetGlobalProperty("Configuration", attr.Configuration);
-            }
-
-            var project = projectCollection.LoadProject(projectPath);
-
-            // Microsoft.Build.Sql .sqlproj has a SqlTargetPath property, so try that first
-            var targetPath = project.GetPropertyValue("SqlTargetPath");
-            if (string.IsNullOrWhiteSpace(targetPath))
-            {
-                targetPath = project.GetPropertyValue("TargetPath");
-            }
-
-            return targetPath;
+            EnsureMSBuildRegistered();
+            return GetProjectTargetPath(projectMetadata.ProjectPath, configuration);
         }
 
         if (this.TryGetLastAnnotation<DacpacMetadataAnnotation>(out var dacpacMetadata))
@@ -67,6 +53,40 @@ public sealed class SqlProjectResource(string name) : Resource(name), IResourceW
         }
 
         throw new InvalidOperationException($"Unable to locate SQL Server Database project package for resource {Name}.");
+    }
+
+    private static void EnsureMSBuildRegistered()
+    {
+        lock (s_msbuildLock)
+        {
+            if (!MSBuildLocator.IsRegistered)
+            {
+                MSBuildLocator.AllowQueryAllDotnetLocations = true;
+                MSBuildLocator.RegisterDefaults();
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string GetProjectTargetPath(string projectPath, string? configuration)
+    {
+        using var projectCollection = new ProjectCollection();
+
+        if (configuration is not null)
+        {
+            projectCollection.SetGlobalProperty("Configuration", configuration);
+        }
+
+        var project = projectCollection.LoadProject(projectPath);
+
+        // Microsoft.Build.Sql .sqlproj has a SqlTargetPath property, so try that first
+        var targetPath = project.GetPropertyValue("SqlTargetPath");
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            targetPath = project.GetPropertyValue("TargetPath");
+        }
+
+        return targetPath;
     }
 
     DacDeployOptions IResourceWithDacpac.GetDacpacDeployOptions()
