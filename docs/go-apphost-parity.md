@@ -53,8 +53,3 @@ with stable `17.0.0`.
 Floci's `WithServiceBus` is run-only by design and throws in publish mode, as
 documented in the Floci README. Validate the example's Service Bus graph in run
 mode rather than treating its publish-mode rejection as a Go SDK parity gap.
-
-On Windows, the SQL Database Projects Go example compiles but its model fails
-when `MSBuildLocator.RegisterDefaults()` cannot load native `hostfxr`. Its
-publish-model test is disabled on Windows; this is an environment/native-loading
-issue, not the parameter serialization issue above.
